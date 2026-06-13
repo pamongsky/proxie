@@ -48,3 +48,13 @@ logs/
 # Railway / Vercel
 .railway/
 .vercel/
+
+# AI / Vibe coding — jangan expose ke publik
+CLAUDE.md
+agents.md
+.claude/
+*.cursorrules
+.cursor/
+.windsurf/
+.aider*
+.continue/
