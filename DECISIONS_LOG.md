@@ -341,6 +341,8 @@ Impact: Referensi untuk semua implementasi yang menyentuh KB dan Demo features
 
 ---
 
+---
+
 ## AREA YANG PERLU DIISI SELAMA DEVELOPMENT
 
 Area-area berikut belum ada keputusan finalnya dan harus diputuskan saat implementasi. Setiap keputusan yang dibuat HARUS dicatat di dokumen ini:
@@ -352,6 +354,270 @@ Area-area berikut belum ada keputusan finalnya dan harus diputuskan saat impleme
 5. **Auth token management** — bagaimana token dirotasi jika diperlukan
 6. **Error monitoring** — apakah perlu Sentry atau cukup Railway logs
 7. **Rate limiting** — apakah perlu implementasi rate limiting untuk Claude API calls
+
+---
+
+### Frontend Implementation — Sesi 2026-06-13
+
+```
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/app/globals.css
+Deskripsi: Design system lengkap berbasis CSS variables. Indigo sebagai warna utama,
+           dark/light mode variables, card, sidebar, button, badge styles.
+           Semua halaman wajib pakai var(--indigo), var(--card-bg), var(--border), dll.
+           Tidak pakai Tailwind utility class — semua styling via inline styles + CSS classes.
+Impact: Seluruh frontend UI — wajib dibaca sebelum buat komponen baru.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/app/layout.tsx
+Deskripsi: Root layout dengan Inter font dari Google Fonts, Providers wrapper,
+           dan meta tags SEO dasar.
+Impact: Semua halaman inheriting layout ini.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/components/providers.tsx
+Deskripsi: React Query client (QueryClientProvider) sebagai wrapper global.
+           Semua data fetching menggunakan @tanstack/react-query.
+Impact: Seluruh halaman yang menggunakan useQuery/useMutation.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/components/layout/sidebar.tsx
+Deskripsi: Sidebar navigasi dengan animasi framer-motion. Active indicator dengan
+           layoutId spring animation. Nav items: Dashboard, Brain, Projects, Call Session,
+           AI Assistant, Warnings, Proposals, Phrase Bank, Reminders, Import Chat, Debrief.
+           Highlight indicator (dot) untuk Call Session.
+Impact: Semua halaman — sidebar adalah komponen utama layout.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/components/layout/header.tsx
+Deskripsi: Header dengan title, subtitle, dan area kanan untuk action buttons.
+Impact: Semua halaman.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/app/page.tsx
+Deskripsi: Dashboard halaman utama. Konten: greeting banner, stats cards
+           (total projects, active, health score avg, warnings), recent projects list,
+           quick action buttons ke Call dan Assistant.
+Impact: Landing page setelah buka app.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/app/projects/page.tsx
+Deskripsi: Halaman list semua project. Fitur: stats row (total/active/completed/avg health),
+           search input, filter pills (Semua/Active/On Hold/Selesai), tabel project dengan
+           kolom nama+tech stack/client/status badge/health bar/deadline/arrow.
+           Modal buat project baru: step 1 paste raw text → AI analyze (POST /projects/analyze),
+           step 2 review & edit field hasil ekstraksi → confirm create (POST /projects).
+           HealthBar, StatusBadge sebagai sub-komponen.
+Impact: Entry point utama project management.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/app/projects/[id]/page.tsx
+Deskripsi: Halaman detail project dengan tab system (Overview, Warnings, History, Import).
+           Overview: info project (title, client, status, health score, tech stack, rate, deadline,
+           notes), milestone list dengan add/complete/delete, quick action buttons
+           (Knowledge Base, Demo Planner, AI Assistant, Proposal, Start Call).
+           Warnings tab: list semua warning dengan tipe badge berwarna, message, strategi,
+           transcript snippet dalam quotes.
+           History tab: list call sessions dengan summary.
+           Import tab: redirect/link ke /import?project={id}.
+Impact: Hub utama per project — semua fitur diakses dari sini.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/app/brain/page.tsx
+Deskripsi: Halaman edit Brain (identitas AI). Form: identity_text (textarea besar),
+           persona_rules (list dengan add/edit/delete item), donts (list dengan
+           add/edit/delete item), communication_style (textarea).
+           Auto-load dari GET /brain, save via PUT /brain.
+           Training Chat section: chat UI streaming dengan POST /brain/chat (SSE).
+Impact: Fondasi persona AI — semua request ke Claude dipengaruhi data di sini.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/app/call/page.tsx
+Deskripsi: Halaman Call Session realtime. Fitur: project selector, WebSocket ke
+           ws://localhost:8000/call/ws/{session_id} dengan auth token query param,
+           dua panel (transcript kiri, suggestion kanan), suggestion dalam Bahasa Indonesia
+           + Bahasa Inggris, warning banner dengan tipe warna berbeda (scope_creep/red_flag/
+           rate_negotiation/objection/behavior), tombol quick phrase dari phrase bank,
+           tone meter indicator, Start/End call button.
+           WebSocket lifecycle dikelola via useEffect + cleanup.
+           Preselect project dari query param ?project={id}.
+Impact: Fitur utama dan paling kritis — realtime call assistance.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/app/assistant/page.tsx
+Deskripsi: AI Assistant chat per project. Streaming chat via fetch + ReadableStream
+           ke POST /assistant/chat/{project_id}. Bubble chat user/assistant, loading dots
+           animation saat streaming, auto-scroll ke bawah, copy message button.
+           Preselect project dari query param ?project={id}.
+Impact: Diskusi teknikal dan drafting komunikasi dengan AI.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/app/warnings/page.tsx
+Deskripsi: Halaman global warnings. Filter per project, tipe warning, tanggal.
+           List semua warning dengan badge tipe berwarna, pesan, strategi, transcript snippet.
+           Data dari GET /warnings dengan query params.
+Impact: Review pattern warning lintas project.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/app/proposals/page.tsx
+Deskripsi: Halaman generate & lihat proposal. Project selector (via query param ?project={id}),
+           tombol Generate Proposal → POST /proposals/generate/{project_id},
+           render hasil proposal sebagai markdown, history versi proposal sebelumnya
+           (GET /proposals/{project_id}), copy to clipboard.
+Impact: Pembuatan proposal professional per project.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/app/phrases/page.tsx
+Deskripsi: CRUD Phrase Bank. List semua phrase dengan label dan konten EN/ID,
+           add phrase (POST /phrases), edit inline (PUT /phrases/{id}),
+           delete (DELETE /phrases/{id}), drag reorder display_order.
+Impact: Quick phrase yang diakses saat call session berlangsung.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/app/reminders/page.tsx
+Deskripsi: Dashboard urgency project. Tiga kolom: Urgent (>14 hari tanpa kontak),
+           Perlu Perhatian (7-14 hari), Fresh (<7 hari). Data dari GET /projects,
+           dihitung dari last_contact_at. Card per project dengan tombol
+           "Draft Follow-up" yang buka AI Assistant dengan context project tersebut.
+Impact: Smart follow-up reminder — Modul 8.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/app/import/page.tsx
+Deskripsi: Import conversation dari AI lain. 3 step flow:
+           Step 1 (Paste): textarea untuk raw conversation, pilih project dan sumber
+           (ChatGPT/Claude/Gemini/dll) → POST /import/analyze/{project_id}.
+           Step 2 (Review): list insight hasil ekstraksi dengan importance bar,
+           checkbox pilih/hapus individual, Pilih Semua / Hapus Semua button
+           → POST /import/confirm/{project_id}.
+           Step 3 (Done): konfirmasi jumlah insight tersimpan.
+           History import bisa diexpand via GET /import/history/{project_id}.
+Impact: Modul import conversation — insight dari chat AI lain masuk ke memory project.
+
+[2026-06-13] [Antigravity IDE] CREATE frontend/src/app/debrief/page.tsx
+Deskripsi: Post-project debrief report. Project selector, stats row (total/active/completed),
+           tombol "Generate Debrief" → POST /debrief/generate/{project_id},
+           loading state dengan Brain icon pulse animation, render hasil debrief
+           sebagai markdown via ReactMarkdown, copy debrief button,
+           link cepat ke Call dan AI Assistant project tersebut.
+Impact: Modul 11 — lessons learned setelah project selesai.
+
+[2026-06-13] [Antigravity IDE] DECISION semua halaman pakai inline styles bukan Tailwind
+Deskripsi: Tailwind v4 memiliki breaking changes signifikan dan kurang fleksibel
+           untuk custom design system yang sudah dibuat via CSS variables.
+           Seluruh styling menggunakan inline styles dengan CSS variables dari globals.css.
+           Kelas utility Tailwind tidak dipakai sama sekali — hanya className="card",
+           "btn-primary", "sidebar-item" dll yang didefinisikan di globals.css.
+Impact: Konsistensi visual seluruh frontend — semua komponen baru harus ikuti pola ini.
+
+[2026-06-13] [Antigravity IDE] DECISION WebSocket auth via query param bukan header
+Deskripsi: Browser WebSocket API tidak support custom headers. Auth token dikirim
+           via query param: ws://localhost:8000/call/ws/{id}?token={AUTH_TOKEN}.
+           Backend middleware memvalidasi token dari query param untuk WebSocket connections.
+Impact: call/page.tsx dan assistant/page.tsx — semua WebSocket connection.
+
+[2026-06-13] [Antigravity IDE] DECISION streaming chat via fetch + ReadableStream bukan EventSource
+Deskripsi: EventSource tidak support POST request dan custom headers. Streaming
+           diimplementasi dengan fetch() + res.body.getReader() loop + TextDecoder.
+           Pattern ini dipakai di: assistant/page.tsx, debrief/page.tsx, demo/page.tsx.
+Impact: Semua fitur streaming AI response di frontend.
+
+[2026-06-13] [Antigravity IDE] FIX frontend/src/app/brain/page.tsx
+Deskripsi: Fix TypeScript error — unknown type dari JSON response API di-cast ke string
+           menggunakan String() conversion. Juga fix useEffect initialization brain data
+           agar tidak overwrite state yang sudah di-edit user.
+Impact: Brain page berfungsi normal tanpa TypeScript error.
+
+[2026-06-13] [Antigravity IDE] FIX frontend/src/app/projects/[id]/page.tsx
+Deskripsi: Fix TypeScript error pada akses s.summary di call session history —
+           property unknown type harus di-cast ke string sebelum di-render.
+Impact: Project detail page tidak ada TS error.
+
+[2026-06-13] [Antigravity IDE] NOTE React Query dipakai untuk semua data fetching
+Deskripsi: Semua GET request menggunakan useQuery(), semua mutasi menggunakan
+           useMutation(). Cache invalidation via queryClient.invalidateQueries()
+           setelah setiap mutasi berhasil. Query key convention: [resource, id].
+Impact: Seluruh frontend — pattern wajib diikuti untuk semua halaman baru.
+```
+
+---
+
+### Frontend Session — 14 Juni 2026
+
+```
+[2026-06-14] [Antigravity IDE] CREATE frontend/src/app/projects/[id]/knowledge/page.tsx
+Deskripsi: Implementasi Modul 14 — Knowledge Base page per project.
+           Fitur: tab bar 5 tab (development/testing/deployment/maintenance/changelog),
+           textarea auto-save dengan debounce 2 detik (PUT /knowledge/{id}/{tab}),
+           drag & drop + klik upload gambar (POST /knowledge/{id}/{tab}/images, multipart/form-data),
+           counter X/20 dengan warna adaptif, thumbnail grid dengan modal popup preview,
+           tombol "Analyze with AI" per gambar (POST /knowledge/{id}/{tab}/analyze-image),
+           tombol "Delete" (DELETE /knowledge/images/{image_id}),
+           tombol "Process to Memory" (POST /knowledge/{id}/{tab}/process),
+           error handling inline, loading state setiap action.
+           Fetch langsung (bukan axios) untuk upload multipart agar browser yang set Content-Type boundary.
+Impact: Modul 14 Knowledge Base selesai dari sisi frontend. Backend endpoints sudah ready.
+
+[2026-06-14] [Antigravity IDE] CREATE frontend/src/app/projects/[id]/demo/page.tsx
+Deskripsi: Implementasi Modul 15 — Demo Planner page per project.
+           Fitur: hero generate card dengan gradient indigo, streaming response via
+           fetch + ReadableStream reader loop (POST /demo/generate/{id}),
+           typewriter effect real-time + animated cursor saat streaming,
+           stage cards dengan warna berbeda per stage + markdown rendering via ReactMarkdown,
+           Readiness Score dengan progress bar + badge ready/caution/not_ready,
+           auto-load latest plan on mount (GET /demo/latest/{id}),
+           history collapsible digroup per sesi generate berdasarkan created_at truncated ke menit
+           (GET /demo/history/{id}), expand/collapse per versi.
+Impact: Modul 15 Demo Planner selesai dari sisi frontend. Backend endpoints sudah ready.
+
+[2026-06-14] [Antigravity IDE] UPDATE frontend/src/app/projects/[id]/page.tsx
+Deskripsi: Tambah 2 tombol navigasi di action bar header project detail:
+           "Knowledge Base" (icon BookOpen) → /projects/{id}/knowledge
+           "Demo Planner" (icon Sparkles) → /projects/{id}/demo
+           Posisi: di kiri AI Assistant dan Proposal, sebelum Start Call.
+Impact: User sekarang bisa akses Knowledge Base dan Demo Planner langsung dari detail project.
+
+[2026-06-14] [Antigravity IDE] FIX frontend/src/app/assistant/page.tsx
+Deskripsi: Wrap komponen utama dalam Suspense boundary untuk fix Next.js 16 error
+           "useSearchParams() requires Suspense boundary" saat production build.
+           Pattern: rename main component ke AssistantPageInner, export default jadi wrapper Suspense.
+Impact: Production build tidak lagi error untuk halaman ini.
+
+[2026-06-14] [Antigravity IDE] FIX frontend/src/app/call/page.tsx
+Deskripsi: Sama dengan assistant — wrap dalam Suspense karena useSearchParams().
+Impact: Production build clean untuk halaman call.
+
+[2026-06-14] [Antigravity IDE] FIX frontend/src/app/proposals/page.tsx
+Deskripsi: Sama — Suspense wrap untuk useSearchParams().
+Impact: Production build clean untuk halaman proposals.
+
+[2026-06-14] [Antigravity IDE] FIX frontend/src/app/debrief/page.tsx
+Deskripsi: Sama — Suspense wrap untuk useSearchParams().
+Impact: Production build clean untuk halaman debrief.
+
+[2026-06-14] [Antigravity IDE] FIX frontend/src/app/import/page.tsx
+Deskripsi: Fix dua masalah sekaligus:
+           1. Duplicate export default — PowerShell regex replace gagal rename fungsi,
+              sehingga ada dua `export default function ImportPage()`. Diperbaiki manual
+              dengan rename inner ke ImportPageInner dan keep Suspense wrapper sebagai default.
+           2. Hapus 7 unused imports: useQueryClient, Upload, X, ChevronDown, ChevronUp,
+              Trash2, AlertCircle.
+Impact: TypeScript clean, tidak ada duplicate identifier error.
+
+[2026-06-14] [Antigravity IDE] DECISION penggunaan useMemo bukan useEffect+setState untuk derive server data
+Deskripsi: React Compiler / linter mendeteksi bahwa memanggil setState() secara synchronous
+           di dalam useEffect body menyebabkan cascading renders. Solusi: ganti dengan useMemo
+           yang men-derive serverContent dari kbData tanpa side effect.
+           Pattern: const serverContent = useMemo(() => derive_from_kbData, [kbData])
+           kemudian pakai localContent[tab] ?? serverContent[tab] ?? "" di value textarea.
+Impact: knowledge/page.tsx — tidak ada lagi React cascading render warning.
+
+[2026-06-14] [Antigravity IDE] DECISION eslint-disable untuk <img> dari Supabase Storage
+Deskripsi: Gambar knowledge base disimpan di Supabase Storage dengan URL eksternal.
+           next/image membutuhkan konfigurasi remotePatterns di next.config untuk domain eksternal.
+           Daripada expose domain Supabase di config (bisa berubah), gunakan
+           eslint-disable-next-line @next/next/no-img-element di atas setiap <img> yang URL-nya
+           dari Supabase Storage.
+Impact: knowledge/page.tsx (2 lokasi) — warning hilang, tidak ada config change diperlukan.
+
+[2026-06-14] [Antigravity IDE] FIX frontend/src/app/projects/[id]/page.tsx — unescaped quotes
+Deskripsi: JSX tidak membolehkan raw " di dalam JSX text content (bukan attribute).
+           Fix: ganti " dan " dengan &ldquo; dan &rdquo; pada tampilan transcript_snippet.
+Impact: Lint error hilang, output visual tetap sama (tampil sebagai typographic quotes).
+
+[2026-06-14] [Antigravity IDE] FIX frontend — cleanup unused imports
+Deskripsi: Hapus semua icon lucide-react yang diimport tapi tidak dipakai di 3 file:
+           - projects/[id]/page.tsx: Clock, DollarSign, X, Edit2, ChevronRight,
+             TrendingUp, Flag, Info, Circle (9 icons)
+           - import/page.tsx: useQueryClient, Upload, X, ChevronDown, ChevronUp,
+             Trash2, AlertCircle (7 items)
+           - projects/page.tsx: Clock, DollarSign (2 icons)
+Impact: Zero lint warnings dari unused imports di ketiga file tersebut.
+        TypeScript check: 0 errors, 0 warnings setelah semua fix.
+```
 
 ---
 
