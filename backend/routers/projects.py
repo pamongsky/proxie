@@ -11,7 +11,7 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 @router.get("", response_model=List[dict])
 async def list_projects():
     try:
-        result = supabase.table("projects").select("*").order("created_at", desc=True).execute()
+        result = supabase.table("projects").select("id, title, client_name, status, health_score, deadline, rate, currency, tech_stack, last_contact_at, created_at").order("created_at", desc=True).execute()
         return result.data or []
     except Exception as e:
         logger.error(f"Failed to list projects: {e}")
@@ -35,6 +35,22 @@ async def create_project(body: ProjectCreate, background_tasks: BackgroundTasks)
         insert_data = body.model_dump(exclude_none=True)
         if "deadline" in insert_data and insert_data["deadline"]:
             insert_data["deadline"] = insert_data["deadline"].isoformat()
+
+        # Auto-summarize project description if provided
+        description_summary = ""
+        if body.description and body.description.strip():
+            from services.summarization_service import summarize_project_description
+            summary = await summarize_project_description(
+                description=body.description,
+                title=body.title,
+                client_name=body.client_name,
+                tech_stack=body.tech_stack,
+                notes=body.notes
+            )
+            if summary:
+                description_summary = summary
+                insert_data["description_summary"] = description_summary
+                logger.info(f"[Project] Auto-generated summary for: {body.title}")
 
         result = supabase.table("projects").insert(insert_data).execute()
         if not result.data:
@@ -89,4 +105,54 @@ async def delete_project(project_id: str):
         return {"message": "Project deleted"}
     except Exception as e:
         logger.error(f"Failed to delete project {project_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/{project_id}/summarize", response_model=dict)
+async def regenerate_project_summary(project_id: str):
+    """
+    Regenerate description summary for a project.
+    Useful when project description changes or user wants a fresh summary.
+    """
+    try:
+        # Get project
+        result = supabase.table("projects").select("*").eq("id", project_id).single().execute()
+        if not result.data:
+            raise HTTPException(status_code=404, detail="Project not found")
+        
+        project = result.data
+        description = project.get("description", "")
+        
+        if not description.strip():
+            raise HTTPException(status_code=400, detail="No project description to summarize")
+        
+        from services.summarization_service import summarize_project_description
+        
+        # Generate fresh summary
+        logger.info(f"[Project] Regenerating summary for project={project_id}")
+        new_summary = await summarize_project_description(
+            description=description,
+            title=project.get("title", ""),
+            client_name=project.get("client_name", ""),
+            tech_stack=project.get("tech_stack", []),
+            notes=project.get("notes", "")
+        )
+        
+        if not new_summary:
+            raise HTTPException(status_code=500, detail="Failed to generate summary")
+        
+        # Update database
+        supabase.table("projects")\
+            .update({"description_summary": new_summary})\
+            .eq("id", project_id).execute()
+        
+        return {
+            "project_id": project_id,
+            "description_summary": new_summary,
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to regenerate project summary: {e}")
         raise HTTPException(status_code=500, detail=str(e))

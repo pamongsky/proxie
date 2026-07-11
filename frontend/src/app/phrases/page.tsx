@@ -375,6 +375,39 @@ export default function PhrasesPage() {
             </motion.button>
           </motion.div>
 
+          {/* Contoh phrase — referensi, bukan data nyata */}
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+              <div style={{ width: 3, height: 14, borderRadius: 99, background: "var(--indigo)" }} />
+              <p style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.07em" }}>Contoh Phrase</p>
+              <span style={{ fontSize: 10, color: "var(--text-muted)", background: "#f1f5f9", padding: "2px 8px", borderRadius: 99 }}>referensi saja</span>
+            </div>
+            <div style={{ border: "1.5px dashed var(--border)", borderRadius: 14, padding: 18, background: "#fafbff", display: "flex", flexDirection: "column", gap: 10 }}>
+              <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+                <div style={{ width: 32, height: 32, borderRadius: 8, background: "#fee2e2", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                  <MessageCircle size={14} color="#ef4444" />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                    <p style={{ fontSize: 13, fontWeight: 700, color: "var(--text-primary)" }}>Tolak Scope Creep</p>
+                    <span style={{ fontSize: 10, fontWeight: 700, color: "#ef4444", background: "#fee2e2", padding: "2px 8px", borderRadius: 99 }}>objection</span>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                    <div style={{ background: "white", border: "1px solid var(--border)", borderRadius: 8, padding: "8px 12px" }}>
+                      <p style={{ fontSize: 10, fontWeight: 700, color: "#0ea5e9", marginBottom: 4 }}>🇺🇸 ENGLISH</p>
+                      <p style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6 }}>That&apos;s actually outside the scope we initially agreed on. I&apos;d be happy to discuss it as an additional feature with a separate quote.</p>
+                    </div>
+                    <div style={{ background: "white", border: "1px solid var(--border)", borderRadius: 8, padding: "8px 12px" }}>
+                      <p style={{ fontSize: 10, fontWeight: 700, color: "#6366f1", marginBottom: 4 }}>🇮🇩 BAHASA INDONESIA</p>
+                      <p style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6 }}>Itu sebenarnya di luar scope yang sudah kita sepakati. Saya senang mendiskusikannya sebagai fitur tambahan dengan penawaran terpisah.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <p style={{ fontSize: 11, color: "var(--text-muted)", textAlign: "center" }}>↑ Buat phrase seperti ini — label + konteks + dua bahasa. Saat call, tinggal klik Copy.</p>
+            </div>
+          </motion.div>
+
           {/* Phrase list */}
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
             {isLoading ? (

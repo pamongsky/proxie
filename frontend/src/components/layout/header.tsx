@@ -36,10 +36,11 @@ export function Header({ title, subtitle }: HeaderProps) {
         )}
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }} suppressHydrationWarning>
         <motion.button
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
+          suppressHydrationWarning
           style={{
             width: 36,
             height: 36,
@@ -57,6 +58,7 @@ export function Header({ title, subtitle }: HeaderProps) {
         <motion.button
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
+          suppressHydrationWarning
           style={{
             width: 36,
             height: 36,

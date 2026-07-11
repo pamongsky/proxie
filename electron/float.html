@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Proxie Float</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: rgba(15, 23, 42, 0.96);
+    color: #f1f5f9;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid rgba(99, 102, 241, 0.3);
+    user-select: none;
+  }
+  .titlebar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: rgba(30, 41, 59, 0.9);
+    -webkit-app-region: drag;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    flex-shrink: 0;
+  }
+  .titlebar-title {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; font-weight: 700; color: #6366f1;
+  }
+  .titlebar-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
+  .titlebar-dot.connected { background: #22c55e; }
+  .titlebar-actions { display: flex; gap: 6px; -webkit-app-region: no-drag; }
+  .btn-tiny {
+    width: 20px; height: 20px; border: none; border-radius: 5px;
+    background: rgba(255,255,255,0.08); color: #94a3b8; cursor: pointer;
+    font-size: 11px; display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s;
+  }
+  .btn-tiny:hover { background: rgba(255,255,255,0.15); }
+  #btnBack { background: rgba(99,102,241,0.2); color: #818cf8; display: none; }
+</style>
+<style>
+  /* Setup panel */
+  .setup-panel {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; padding: 20px; gap: 14px;
+  }
+  .setup-panel label {
+    font-size: 11px; color: #64748b; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.05em; align-self: flex-start;
+  }
+  .setup-panel input {
+    width: 100%; background: rgba(30,41,59,0.8);
+    border: 1px solid rgba(255,255,255,0.1); border-radius: 8px;
+    padding: 8px 12px; color: #f1f5f9; font-size: 12px; outline: none;
+  }
+  .setup-panel input:focus { border-color: #6366f1; }
+  .btn-connect {
+    width: 100%; padding: 10px; border: none; border-radius: 10px;
+    background: linear-gradient(135deg, #6366f1, #4f46e5);
+    color: white; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .btn-connect:hover { opacity: 0.9; }
+
+  /* Main content */
+  .content {
+    flex: 1; overflow-y: auto; padding: 10px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .waiting {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 8px; opacity: 0.5;
+  }
+  .waiting-icon { font-size: 28px; }
+  .waiting-text { font-size: 11px; color: #64748b; text-align: center; }
+
+  .spinner {
+    width: 24px; height: 24px;
+    border: 3px solid rgba(99,102,241,0.2); border-top-color: #6366f1;
+    border-radius: 50%; animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse { 0%,100%{opacity:0.4} 50%{opacity:1} }
+</style>
+<style>
+  /* ── STEP MODE ── */
+  .step-list { display: flex; flex-direction: column; gap: 8px; }
+  .step-item {
+    background: rgba(30,41,59,0.8);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px; padding: 10px 12px;
+    transition: border-color 0.2s;
+  }
+  .step-item.done { opacity: 0.45; }
+  .step-item.active { border-color: #6366f1; background: rgba(99,102,241,0.1); }
+  .step-item.typing { border-color: #22c55e; background: rgba(34,197,94,0.08); }
+  .step-header { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
+  .step-num {
+    min-width: 20px; height: 20px; border-radius: 50%;
+    background: rgba(99,102,241,0.3); color: #818cf8;
+    font-size: 10px; font-weight: 800; display: flex;
+    align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .step-item.done .step-num { background: rgba(34,197,94,0.3); color: #4ade80; }
+  .step-question { font-size: 11px; color: #cbd5e1; line-height: 1.4; flex: 1; }
+  .step-type-badge {
+    font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 99px;
+    flex-shrink: 0; text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .badge-text { background: rgba(99,102,241,0.2); color: #818cf8; }
+  .badge-choice { background: rgba(245,158,11,0.2); color: #fbbf24; }
+  .step-answer {
+    font-size: 11px; color: #94a3b8; line-height: 1.5;
+    background: rgba(0,0,0,0.2); border-radius: 6px; padding: 6px 8px;
+    margin-bottom: 8px; max-height: 80px; overflow-y: auto;
+  }
+  .step-actions { display: flex; gap: 6px; }
+  .btn-step {
+    flex: 1; padding: 6px 8px; border: none; border-radius: 7px;
+    font-size: 10px; font-weight: 700; cursor: pointer; transition: all 0.15s;
+  }
+  .btn-done-step { background: rgba(34,197,94,0.15); color: #4ade80; border: 1px solid rgba(34,197,94,0.3); }
+  .btn-done-step:hover { background: rgba(34,197,94,0.25); }
+  .btn-point { background: rgba(99,102,241,0.2); color: #818cf8; border: 1px solid rgba(99,102,241,0.3); }
+  .btn-point:hover { background: rgba(99,102,241,0.35); }
+  .btn-point:disabled { opacity: 0.4; cursor: default; }
+
+  /* ── TYPING STATUS BAR ── */
+  #typingBar {
+    display: none; padding: 8px 12px;
+    background: rgba(34,197,94,0.12); border-top: 1px solid rgba(34,197,94,0.2);
+    flex-shrink: 0;
+  }
+  .typing-status { display: flex; align-items: center; gap: 8px; }
+  .typing-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #22c55e;
+    animation: pulse 1s ease-in-out infinite; flex-shrink: 0;
+  }
+  .typing-label { font-size: 10px; font-weight: 700; color: #4ade80; flex: 1; }
+  .btn-ctrl {
+    padding: 4px 8px; border: none; border-radius: 5px;
+    font-size: 10px; font-weight: 700; cursor: pointer;
+  }
+  .btn-pause { background: rgba(245,158,11,0.2); color: #fbbf24; }
+  .btn-stop { background: rgba(239,68,68,0.2); color: #f87171; }
+
+  /* ── FIELD POINTER OVERLAY ── */
+  #pointerBar {
+    display: none; padding: 10px 14px;
+    background: rgba(99,102,241,0.15); border-top: 1px solid rgba(99,102,241,0.3);
+    flex-shrink: 0; text-align: center;
+  }
+  .pointer-hint { font-size: 11px; color: #a5b4fc; line-height: 1.5; }
+  .btn-cancel-pointer {
+    margin-top: 6px; padding: 4px 12px; border: 1px solid rgba(239,68,68,0.3);
+    background: rgba(239,68,68,0.1); color: #f87171; border-radius: 6px;
+    font-size: 10px; font-weight: 700; cursor: pointer;
+  }
+
+  /* ── ANSWER PANEL ── */
+  .answer-id {
+    background: linear-gradient(135deg, #1e1b4b, #312e81);
+    border-radius: 12px; padding: 12px 14px;
+    border: 1px solid #4338ca; margin-bottom: 8px;
+  }
+  .answer-label {
+    font-size: 10px; color: #a5b4fc; font-weight: 800;
+    text-transform: uppercase; letter-spacing: 0.08em;
+    margin-bottom: 8px; display: flex; align-items: center; gap: 5px;
+  }
+  .answer-id-text { font-size: 12px; color: #e0e7ff; line-height: 1.6; }
+  .answer-en { background: #1e293b; border-radius: 12px; padding: 12px 14px; border: 1px solid #334155; }
+  .answer-en-text { font-size: 12px; color: #cbd5e1; line-height: 1.6; }
+  .md-content strong { color: #fef3c7; font-weight: 700; }
+  .md-content code { background: rgba(0,0,0,0.35); padding: 1px 5px; border-radius: 3px; font-size: 11px; }
+  .md-content pre { background: rgba(0,0,0,0.4); padding: 10px; border-radius: 6px; margin: 6px 0; overflow-x: auto; }
+  .md-content p { margin: 4px 0; }
+  .md-content ul, .md-content ol { margin: 4px 0; padding-left: 16px; }
+  .md-content li { margin: 2px 0; }
+  .md-content h1, .md-content h2, .md-content h3 {
+    font-size: 11px; font-weight: 800; margin: 10px 0 4px; color: #fbbf24;
+    text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  .btn-done { padding: 12px; border: none; border-radius: 12px; background: linear-gradient(135deg, #6366f1, #4f46e5); color: white; font-size: 13px; font-weight: 700; cursor: pointer; width: 100%; margin-top: 8px; }
+  .btn-done:hover { opacity: 0.9; }
+  .question-box { background: #1e293b; border-radius: 10px; padding: 10px 12px; border: 1px solid #334155; margin-bottom: 10px; }
+  .question-label { font-size: 10px; color: #64748b; font-weight: 600; text-transform: uppercase; margin-bottom: 4px; }
+  .question-text { font-size: 12px; color: #e2e8f0; line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<!-- TITLEBAR -->
+<div class="titlebar">
+  <div class="titlebar-title">
+    <div class="titlebar-dot" id="statusDot"></div>
+    ⚡ Proxie Float
+  </div>
+  <div class="titlebar-actions">
+    <button class="btn-tiny" id="btnBack" onclick="disconnectSession()" title="Kembali">←</button>
+    <button class="btn-tiny" onclick="minimizeWindow()" title="Minimize">_</button>
+    <button class="btn-tiny" onclick="closeWindow()" title="Tutup">×</button>
+  </div>
+</div>
+
+<!-- SETUP PANEL -->
+<div class="setup-panel" id="setupPanel">
+  <div style="text-align:center; margin-bottom:4px">
+    <div style="font-size:28px; margin-bottom:8px">⚡</div>
+    <div style="font-size:14px; font-weight:800; color:#6366f1">Proxie Float</div>
+    <div style="font-size:11px; color:#475569; margin-top:4px">Always on top suggestion window</div>
+  </div>
+  <label>Session ID</label>
+  <input type="text" id="sessionInput" placeholder="Paste session ID dari Proxie..." />
+  <label>Backend URL</label>
+  <input type="text" id="wsInput" value="ws://localhost:8000" />
+  <button class="btn-connect" onclick="connect()">Connect ke Session</button>
+</div>
+
+<!-- MAIN CONTENT -->
+<div class="content" id="mainContent" style="display:none">
+
+  <!-- WAITING -->
+  <div class="waiting" id="waitingState">
+    <div class="waiting-icon">🎯</div>
+    <div class="waiting-text">Menunggu pertanyaan...</div>
+  </div>
+
+  <!-- TRANSCRIPT RUNNING -->
+  <div id="runningState" style="display:none">
+    <div style="background:linear-gradient(135deg,rgba(245,158,11,0.15),rgba(251,191,36,0.15));border:1px solid rgba(245,158,11,0.4);border-radius:10px;padding:10px">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
+        <div style="width:7px;height:7px;border-radius:50%;background:#f59e0b;animation:pulse 1.2s ease-in-out infinite"></div>
+        <div style="font-size:9px;font-weight:800;color:#fbbf24;text-transform:uppercase;letter-spacing:0.06em">Live · bicara...</div>
+      </div>
+      <div id="runningText" style="font-size:11px;color:#fef3c7;line-height:1.5"></div>
+    </div>
+  </div>
+
+  <!-- PROCESSING -->
+  <div style="display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;flex:1" id="processingState">
+    <div class="spinner"></div>
+    <div style="font-size:11px;color:#6366f1;font-weight:600">AI menyiapkan jawaban...</div>
+  </div>
+
+  <!-- SUGGESTION (interview voice mode) -->
+  <div id="suggestionState" style="display:none">
+    <div class="question-box" id="questionBox">
+      <div class="question-label">Pertanyaan</div>
+      <div class="question-text" id="questionText"></div>
+    </div>
+    <div class="answer-id">
+      <div class="answer-label"><span>🇮🇩</span> Bahasa Indonesia</div>
+      <div class="answer-id-text md-content" id="answerID"></div>
+    </div>
+    <div class="answer-en" style="margin-top:8px">
+      <div class="answer-label"><span>🇺🇸</span> English</div>
+      <div class="answer-en-text md-content" id="answerEN"></div>
+    </div>
+    <button class="btn-done" onclick="clearSuggestion()">✓ Selesai — Siap Berikutnya</button>
+  </div>
+
+  <!-- STEP MODE (assessment / form) -->
+  <div id="stepModeState" style="display:none">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+      <div style="font-size:10px;font-weight:800;color:#6366f1;text-transform:uppercase;letter-spacing:0.06em">📋 Step Mode</div>
+      <div id="stepProgress" style="font-size:10px;color:#64748b"></div>
+    </div>
+    <div class="step-list" id="stepList"></div>
+  </div>
+
+</div>
+
+<!-- TYPING STATUS BAR (muncul saat auto-type jalan) -->
+<div id="typingBar">
+  <div class="typing-status">
+    <div class="typing-dot" id="typingDot"></div>
+    <div class="typing-label" id="typingLabel">Mengetik...</div>
+    <button class="btn-ctrl btn-pause" id="btnPause" onclick="togglePause()">⏸</button>
+    <button class="btn-ctrl btn-stop" onclick="stopTyping()">⏹</button>
+  </div>
+</div>
+
+<!-- FIELD POINTER BAR (muncul saat waiting field click) -->
+<div id="pointerBar">
+  <div class="pointer-hint">📍 <strong>Klik field</strong> yang mau diisi<br><span style="font-size:10px;opacity:0.7">Window akan mengecil — klik field target</span></div>
+  <button class="btn-cancel-pointer" onclick="cancelPointer()">✕ Batal</button>
+</div>
+
+<!-- SCREENSHOT BAR -->
+<div id="screenshotBar" style="display:none;padding:8px 12px;border-top:1px solid rgba(255,255,255,0.06);flex-shrink:0">
+  <div style="display:flex;gap:6px">
+    <button onclick="startStepMode()" style="flex:1;padding:8px;border:none;border-radius:8px;background:rgba(99,102,241,0.15);color:#818cf8;border:1px solid rgba(99,102,241,0.3);font-size:11px;font-weight:700;cursor:pointer">
+      📋 Step Mode
+    </button>
+    <button onclick="startAutoCode()" style="flex:1;padding:8px;border:none;border-radius:8px;background:rgba(34,197,94,0.15);color:#4ade80;border:1px solid rgba(34,197,94,0.3);font-size:11px;font-weight:700;cursor:pointer">
+      ⚡ Auto Code
+    </button>
+  </div>
+</div>
+
+<script>
+const ipc = require('electron').ipcRenderer;
+let ws = null;
+let config = null;
+let isConnected = false;
+let accumulated_en = "", accumulated_id = "", current_question = "";
+let typingState = 'idle'; // idle | typing | paused
+let isPaused = false;
+
+// ── STEP MODE STATE ──
+let steps = [];       // [{question, answer, type: 'text'|'choice', done: false}]
+let activeStep = -1;  // index step yang sedang di-pointer
+
+// ── UTILS ──
+function parseMarkdown(text) {
+  if (!text) return "";
+  let html = text;
+  html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+  html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+  html = html.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+  html = html.replace(/```(\w+)?\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>');
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/^[*-] (.+)$/gm, '<li>$1</li>');
+  html = html.split('\n\n').map(p => {
+    if (p.match(/^<(h[1-3]|ul|ol|pre|hr|li)/)) return p;
+    return '<p>' + p.replace(/\n/g, '<br>') + '</p>';
+  }).join('\n');
+  html = html.replace(/^---$/gm, '<hr>');
+  return html;
+}
+
+function showState(state) {
+  ['waitingState','runningState','processingState','suggestionState','stepModeState'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "none";
+  });
+  const map = {
+    waiting: 'waitingState', running: 'runningState', processing: 'processingState',
+    suggestion: 'suggestionState', step: 'stepModeState',
+  };
+  if (map[state]) {
+    const el = document.getElementById(map[state]);
+    if (el) el.style.display = state === 'processing' ? 'flex' : 'block';
+  }
+}
+
+// ── TYPING CONTROLS ──
+function setTypingBar(show, label) {
+  const bar = document.getElementById('typingBar');
+  bar.style.display = show ? 'block' : 'none';
+  if (label) document.getElementById('typingLabel').textContent = label;
+}
+
+function togglePause() {
+  if (isPaused) {
+    ipc.send('resume-auto-type');
+    isPaused = false;
+    document.getElementById('btnPause').textContent = '⏸';
+    setTypingBar(true, 'Mengetik...');
+  } else {
+    ipc.send('pause-auto-type');
+    isPaused = true;
+    document.getElementById('btnPause').textContent = '▶';
+    setTypingBar(true, '⏸ Dijeda');
+  }
+}
+
+function stopTyping() {
+  ipc.send('stop-auto-type');
+  isPaused = false;
+  setTypingBar(false);
+  typingState = 'idle';
+  // Restore step UI if in step mode
+  if (activeStep >= 0) {
+    const items = document.querySelectorAll('.step-item');
+    if (items[activeStep]) {
+      items[activeStep].classList.remove('typing');
+      items[activeStep].classList.add('active');
+    }
+  }
+}
+</script>
+
+<script>
+// ── STEP MODE ──
+function startStepMode() {
+  // Ambil jawaban terakhir dari AI sebagai context
+  // User bisa trigger ini kapan saja, step mode = manual workflow
+  const sessionId = document.getElementById('sessionInput').value.trim();
+  if (!sessionId) return alert('Session ID belum diset!');
+
+  // Trigger screenshot + AI analyze form
+  showState('processing');
+  fetch(`http://localhost:8000/interview/trigger-screenshot/${sessionId}`, {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + (config?.token || 'proxie-secret-token-ganti-ini') },
+  })
+  .then(() => { /* result via WS */ })
+  .catch(err => { showState('waiting'); alert('Gagal capture: ' + err.message); });
+  
+  window.__stepModeNext = true;
+}
+
+function buildStepList(answerText, question) {
+  // Parse jawaban AI jadi steps
+  // Format yang di-expect: nomor per baris, atau AI kasih list
+  // Fallback: satu step saja (free text)
+  steps = [];
+  
+  // Coba parse numbered list dari answer
+  const lines = answerText.split('\n').filter(l => l.trim());
+  let parsedSteps = [];
+  
+  lines.forEach(line => {
+    const m = line.match(/^(\d+)\.\s+(.+)/);
+    if (m) parsedSteps.push({ num: parseInt(m[1]), text: m[2].trim() });
+  });
+  
+  if (parsedSteps.length > 1) {
+    parsedSteps.forEach(s => {
+      steps.push({
+        question: `No. ${s.num}`,
+        answer: s.text,
+        type: detectAnswerType(s.text),
+        done: false,
+      });
+    });
+  } else {
+    // Single step
+    steps.push({
+      question: question || 'Jawaban',
+      answer: answerText,
+      type: detectAnswerType(answerText),
+      done: false,
+    });
+  }
+  
+  renderSteps();
+  showState('step');
+}
+
+function detectAnswerType(text) {
+  // Heuristic: jika pendek dan tidak ada kalimat → kemungkinan pilihan/MCQ
+  const wordCount = text.trim().split(/\s+/).length;
+  const hasMultipleWords = wordCount > 8;
+  const hasSentence = text.includes('.') || text.includes(',');
+  return (hasMultipleWords || hasSentence) ? 'text' : 'choice';
+}
+
+function renderSteps() {
+  const list = document.getElementById('stepList');
+  const done = steps.filter(s => s.done).length;
+  document.getElementById('stepProgress').textContent = `${done}/${steps.length} selesai`;
+  
+  list.innerHTML = steps.map((s, i) => `
+    <div class="step-item ${s.done ? 'done' : ''}" id="stepItem${i}">
+      <div class="step-header">
+        <div class="step-num">${s.done ? '✓' : (i+1)}</div>
+        <div class="step-question">${s.question}</div>
+        <span class="step-type-badge ${s.type === 'text' ? 'badge-text' : 'badge-choice'}">
+          ${s.type === 'text' ? 'Ketik' : 'Pilih'}
+        </span>
+      </div>
+      <div class="step-answer">${s.answer}</div>
+      <div class="step-actions">
+        ${s.done ? `
+          <button class="btn-step" style="background:rgba(255,255,255,0.05);color:#475569;border:1px solid rgba(255,255,255,0.08)" onclick="undoStep(${i})">↩ Undo</button>
+        ` : (s.type === 'text' ? `
+          <button class="btn-step btn-point" id="btnPoint${i}" onclick="startPointer(${i})">📍 Tunjuk & Ketik</button>
+          <button class="btn-step btn-done-step" onclick="markDone(${i})">✅ Sudah</button>
+        ` : `
+          <button class="btn-step btn-done-step" style="flex:2" onclick="markDone(${i})">✅ Sudah Dipilih</button>
+        `)}
+      </div>
+    </div>
+  `).join('');
+}
+
+function markDone(i) {
+  steps[i].done = true;
+  renderSteps();
+  // Auto-scroll ke step berikutnya
+  const next = steps.findIndex((s, idx) => idx > i && !s.done);
+  if (next >= 0) {
+    setTimeout(() => {
+      document.getElementById('stepItem' + next)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 100);
+  }
+}
+
+function undoStep(i) {
+  steps[i].done = false;
+  renderSteps();
+}
+
+function startPointer(i) {
+  activeStep = i;
+  const step = steps[i];
+  
+  // Highlight step
+  document.querySelectorAll('.step-item').forEach((el, idx) => {
+    el.classList.toggle('active', idx === i);
+  });
+  
+  // Show pointer bar
+  document.getElementById('pointerBar').style.display = 'block';
+  
+  // Shrink window + semi-transparent via IPC
+  ipc.send('start-field-pointer', {
+    text: step.answer,
+    stepIndex: i,
+  });
+}
+
+function cancelPointer() {
+  ipc.send('stop-auto-type');
+  document.getElementById('pointerBar').style.display = 'none';
+  activeStep = -1;
+  document.querySelectorAll('.step-item').forEach(el => el.classList.remove('active'));
+}
+</script>
+
+<script>
+// ── IPC LISTENERS ──
+ipc.on('auto-type-status', (event, data) => {
+  if (data.status === 'completed') {
+    typingState = 'idle';
+    isPaused = false;
+    setTypingBar(false);
+    document.getElementById('pointerBar').style.display = 'none';
+    
+    if (data.stepIndex !== undefined && data.stepIndex >= 0) {
+      markDone(data.stepIndex);
+      activeStep = -1;
+    }
+  } else if (data.status === 'typing') {
+    typingState = 'typing';
+    setTypingBar(true, 'Mengetik...');
+    document.getElementById('pointerBar').style.display = 'none';
+    if (data.stepIndex !== undefined) {
+      document.getElementById('stepItem' + data.stepIndex)?.classList.add('typing');
+    }
+  } else if (data.status === 'paused') {
+    setTypingBar(true, '⏸ Dijeda');
+  } else if (data.status === 'idle') {
+    setTypingBar(false);
+    document.getElementById('pointerBar').style.display = 'none';
+  } else if (data.status === 'error') {
+    setTypingBar(false);
+    document.getElementById('pointerBar').style.display = 'none';
+    activeStep = -1;
+    alert('❌ Gagal auto-type: ' + (data.error || 'Unknown error'));
+  }
+});
+
+ipc.on('field-pointer-cancelled', () => {
+  document.getElementById('pointerBar').style.display = 'none';
+  activeStep = -1;
+});
+
+// ── WEBSOCKET ──
+async function init() {
+  if (window.electronAPI) {
+    config = await window.electronAPI.getConfig();
+    if (config.sessionId) document.getElementById('sessionInput').value = config.sessionId;
+    if (config.wsUrl) document.getElementById('wsInput').value = config.wsUrl;
+  }
+}
+
+function connect() {
+  const sessionId = document.getElementById('sessionInput').value.trim();
+  const wsBase = document.getElementById('wsInput').value.trim().replace(/\/interview.*$/, '');
+  if (!sessionId) return alert('Masukkan Session ID dulu');
+
+  const token = config?.token || 'proxie-secret-token-ganti-ini';
+  const wsUrl = `${wsBase}/interview/ws/${sessionId}?token=${token}&type=mobile`;
+  ws = new WebSocket(wsUrl);
+
+  ws.onopen = () => {
+    isConnected = true;
+    document.getElementById('statusDot').className = 'titlebar-dot connected';
+    document.getElementById('setupPanel').style.display = 'none';
+    document.getElementById('mainContent').style.display = 'flex';
+    document.getElementById('screenshotBar').style.display = 'block';
+    document.getElementById('btnBack').style.display = 'flex';
+    showState('waiting');
+  };
+
+  ws.onmessage = (e) => {
+    try {
+      const data = JSON.parse(e.data);
+      
+      if (data.type === 'transcript') {
+        document.getElementById('runningText').textContent = data.text || '';
+        showState('running');
+      } else if (data.type === 'processing') {
+        accumulated_en = ''; accumulated_id = '';
+        current_question = data.question || '';
+        showState('processing');
+      } else if (data.type === 'suggestion_chunk') {
+        if (!current_question) current_question = data.question || '';
+        if (data.lang === 'EN') accumulated_en += data.chunk;
+        else if (data.lang === 'ID') accumulated_id += data.chunk;
+        document.getElementById('questionText').textContent = current_question;
+        document.getElementById('answerEN').innerHTML = parseMarkdown(accumulated_en);
+        document.getElementById('answerID').innerHTML = parseMarkdown(accumulated_id);
+        if (!window.__stepModeNext) showState('suggestion');
+      } else if (data.type === 'suggestion_complete' || data.type === 'suggestion') {
+        const qText = data.question || current_question;
+        const enText = data.answer_en || accumulated_en;
+        const idText = data.answer_id || accumulated_id;
+        
+        document.getElementById('questionText').textContent = qText;
+        document.getElementById('answerEN').innerHTML = parseMarkdown(enText);
+        document.getElementById('answerID').innerHTML = parseMarkdown(idText);
+        
+        if (window.__stepModeNext) {
+          window.__stepModeNext = false;
+          buildStepList(enText, qText);
+        } else {
+          showState('suggestion');
+        }
+        
+        if (window.__autoCodeMode) {
+          window.__autoCodeMode = false;
+          if (enText && enText.trim()) {
+            setTimeout(() => {
+              alert('⚡ AUTO-TYPE DIMULAI!\nSwitch ke code editor SEKARANG!');
+              setTimeout(() => {
+                ipc.send('start-field-pointer', { text: enText, stepIndex: -1 });
+              }, 2000);
+            }, 2000);
+          }
+        }
+      }
+    } catch (e) {}
+  };
+
+  ws.onclose = () => { isConnected = false; document.getElementById('statusDot').className = 'titlebar-dot'; };
+  ws.onerror = () => { alert('Gagal konek. Cek Session ID & backend.'); ws = null; };
+}
+
+function clearSuggestion() {
+  accumulated_en = ''; accumulated_id = ''; current_question = '';
+  showState('waiting');
+}
+
+function disconnectSession() {
+  if (ws) { ws.close(); ws = null; }
+  isConnected = false; steps = []; activeStep = -1;
+  document.getElementById('statusDot').className = 'titlebar-dot';
+  document.getElementById('mainContent').style.display = 'none';
+  document.getElementById('screenshotBar').style.display = 'none';
+  document.getElementById('setupPanel').style.display = 'flex';
+  document.getElementById('btnBack').style.display = 'none';
+  setTypingBar(false);
+  document.getElementById('pointerBar').style.display = 'none';
+}
+
+function startAutoCode() {
+  const sessionId = document.getElementById('sessionInput').value.trim();
+  if (!sessionId) return alert('Session ID belum diset!');
+  showState('processing');
+  fetch(`http://localhost:8000/interview/trigger-screenshot/${sessionId}`, {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + (config?.token || 'proxie-secret-token-ganti-ini') },
+  })
+  .then(() => { window.__autoCodeMode = true; })
+  .catch(err => { showState('waiting'); alert('❌ Gagal: ' + err.message); });
+}
+
+function minimizeWindow() { if (window.electronAPI) window.electronAPI.minimizeWindow(); }
+function closeWindow() { if (window.electronAPI) window.electronAPI.closeWindow(); }
+
+init();
+</script>
+</body>
+</html>

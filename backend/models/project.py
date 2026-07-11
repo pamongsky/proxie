@@ -33,6 +33,7 @@ class ProjectUpdate(BaseModel):
     deadline: Optional[datetime] = None
     status: Optional[ProjectStatus] = None
     notes: Optional[str] = None
+    description_summary: Optional[str] = None
 
 
 class ProjectResponse(BaseModel):
@@ -48,6 +49,7 @@ class ProjectResponse(BaseModel):
     health_score: int
     last_contact_at: Optional[datetime]
     notes: str
+    description_summary: str = ""
     created_at: datetime
     updated_at: datetime
 

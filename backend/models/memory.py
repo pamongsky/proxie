@@ -25,7 +25,7 @@ class Memory(BaseModel):
     context_type: str
     content: str
     importance_score: float
-    created_at: datetime
+    created_at: Optional[datetime] = None
 
 
 class MemorySearchResult(BaseModel):

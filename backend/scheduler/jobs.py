@@ -13,6 +13,9 @@ def setup_scheduler():
         hours=1,
         id="health_score_update",
         replace_existing=True,
+        misfire_grace_time=300,
+        coalesce=True,
+        max_instances=1,
     )
 
     scheduler.add_job(
@@ -21,6 +24,9 @@ def setup_scheduler():
         hours=6,
         id="follow_up_reminders",
         replace_existing=True,
+        misfire_grace_time=600,
+        coalesce=True,
+        max_instances=1,
     )
 
     scheduler.start()

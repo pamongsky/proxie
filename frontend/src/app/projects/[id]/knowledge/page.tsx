@@ -108,6 +108,216 @@ function ImageModal({
   );
 }
 
+// ─── Tab-specific structured sections ───────────────────────────────────────
+
+function TestingSection() {
+  const [bugs, setBugs] = useState<{ id: number; text: string; severity: "high" | "medium" | "low"; fixed: boolean }[]>([]);
+  const [newBug, setNewBug] = useState("");
+  const [severity, setSeverity] = useState<"high" | "medium" | "low">("medium");
+
+  const addBug = () => {
+    if (!newBug.trim()) return;
+    setBugs((prev) => [...prev, { id: Date.now(), text: newBug.trim(), severity, fixed: false }]);
+    setNewBug("");
+  };
+
+  const severityConfig = {
+    high: { label: "High", color: "#ef4444", bg: "#fee2e2" },
+    medium: { label: "Medium", color: "#f59e0b", bg: "#fef3c7" },
+    low: { label: "Low", color: "#22c55e", bg: "#dcfce7" },
+  };
+
+  return (
+    <div className="card" style={{ padding: 20 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
+        <TestTube size={15} color="#22c55e" />
+        <p style={{ fontSize: 13, fontWeight: 700, color: "var(--text-primary)" }}>Known Bugs & Issues</p>
+        <span style={{ fontSize: 11, color: "var(--text-muted)", marginLeft: "auto" }}>
+          {bugs.filter(b => !b.fixed).length} open · {bugs.filter(b => b.fixed).length} fixed
+        </span>
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 12 }}>
+        {bugs.map((bug) => (
+          <div key={bug.id} style={{
+            display: "flex", alignItems: "center", gap: 10,
+            padding: "8px 12px", borderRadius: 8,
+            background: bug.fixed ? "#f8fafc" : severityConfig[bug.severity].bg,
+            border: `1px solid ${bug.fixed ? "var(--border)" : severityConfig[bug.severity].color}30`,
+            opacity: bug.fixed ? 0.6 : 1,
+          }}>
+            <input type="checkbox" checked={bug.fixed} onChange={() => setBugs(prev => prev.map(b => b.id === bug.id ? { ...b, fixed: !b.fixed } : b))} style={{ cursor: "pointer" }} />
+            <span style={{ fontSize: 11, fontWeight: 700, color: severityConfig[bug.severity].color, background: severityConfig[bug.severity].bg, padding: "1px 6px", borderRadius: 99, flexShrink: 0 }}>
+              {severityConfig[bug.severity].label}
+            </span>
+            <p style={{ flex: 1, fontSize: 12, color: "var(--text-primary)", textDecoration: bug.fixed ? "line-through" : "none" }}>{bug.text}</p>
+            <button onClick={() => setBugs(prev => prev.filter(b => b.id !== bug.id))} style={{ border: "none", background: "transparent", cursor: "pointer", padding: 2, opacity: 0.5 }}>
+              <X size={12} color="#ef4444" />
+            </button>
+          </div>
+        ))}
+        {bugs.length === 0 && <p style={{ fontSize: 12, color: "var(--text-muted)", padding: "8px 0" }}>Belum ada bug yang dicatat.</p>}
+      </div>
+
+      <div style={{ display: "flex", gap: 8 }}>
+        <select value={severity} onChange={(e) => setSeverity(e.target.value as "high" | "medium" | "low")} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "7px 10px", fontSize: 12, fontWeight: 600, outline: "none", background: "white", color: "var(--text-primary)", flexShrink: 0 }}>
+          <option value="high">🔴 High</option>
+          <option value="medium">🟡 Medium</option>
+          <option value="low">🟢 Low</option>
+        </select>
+        <input value={newBug} onChange={(e) => setNewBug(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addBug()} placeholder="Describe bug atau issue..." style={{ flex: 1, border: "1px solid var(--border)", borderRadius: 8, padding: "7px 12px", fontSize: 12, outline: "none", background: "white", color: "var(--text-primary)" }} onFocus={(e) => (e.target.style.borderColor = "var(--indigo)")} onBlur={(e) => (e.target.style.borderColor = "var(--border)")} />
+        <motion.button onClick={addBug} disabled={!newBug.trim()} whileHover={{ scale: 1.03 }} style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: newBug.trim() ? "var(--indigo)" : "#e2e8f0", color: newBug.trim() ? "white" : "#94a3b8", cursor: newBug.trim() ? "pointer" : "default", fontSize: 12, fontWeight: 600 }}>
+          + Tambah
+        </motion.button>
+      </div>
+    </div>
+  );
+}
+
+function DeploymentSection() {
+  const [envVars, setEnvVars] = useState<{ key: string; status: "set" | "missing" | "insecure" }[]>([]);
+  const [newKey, setNewKey] = useState("");
+  const [newStatus, setNewStatus] = useState<"set" | "missing" | "insecure">("set");
+
+  const statusConfig = {
+    set: { label: "✅ Set", color: "#16a34a", bg: "#dcfce7" },
+    missing: { label: "❌ Missing", color: "#dc2626", bg: "#fee2e2" },
+    insecure: { label: "⚠️ Insecure", color: "#d97706", bg: "#fef3c7" },
+  };
+
+  const addVar = () => {
+    if (!newKey.trim()) return;
+    setEnvVars(prev => [...prev, { key: newKey.trim().toUpperCase(), status: newStatus }]);
+    setNewKey("");
+  };
+
+  return (
+    <div className="card" style={{ padding: 20 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
+        <Server size={15} color="#f59e0b" />
+        <p style={{ fontSize: 13, fontWeight: 700, color: "var(--text-primary)" }}>Environment Variables</p>
+        {envVars.filter(v => v.status === "missing").length > 0 && (
+          <span style={{ fontSize: 11, fontWeight: 700, color: "#dc2626", background: "#fee2e2", padding: "2px 8px", borderRadius: 99 }}>
+            {envVars.filter(v => v.status === "missing").length} missing
+          </span>
+        )}
+        {envVars.filter(v => v.status === "insecure").length > 0 && (
+          <span style={{ fontSize: 11, fontWeight: 700, color: "#d97706", background: "#fef3c7", padding: "2px 8px", borderRadius: 99 }}>
+            {envVars.filter(v => v.status === "insecure").length} insecure
+          </span>
+        )}
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 12 }}>
+        {envVars.map((v, i) => (
+          <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 12px", borderRadius: 8, background: statusConfig[v.status].bg, border: `1px solid ${statusConfig[v.status].color}30` }}>
+            <code style={{ flex: 1, fontSize: 12, fontWeight: 700, color: "var(--text-primary)", fontFamily: "monospace" }}>{v.key}</code>
+            <button onClick={() => setEnvVars(prev => prev.map((item, j) => j === i ? { ...item, status: item.status === "set" ? "missing" : item.status === "missing" ? "insecure" : "set" } : item))} style={{ fontSize: 11, fontWeight: 700, color: statusConfig[v.status].color, border: "none", background: "transparent", cursor: "pointer", padding: "2px 6px" }}>
+              {statusConfig[v.status].label}
+            </button>
+            <button onClick={() => setEnvVars(prev => prev.filter((_, j) => j !== i))} style={{ border: "none", background: "transparent", cursor: "pointer", padding: 2, opacity: 0.5 }}>
+              <X size={12} color="#ef4444" />
+            </button>
+          </div>
+        ))}
+        {envVars.length === 0 && <p style={{ fontSize: 12, color: "var(--text-muted)", padding: "8px 0" }}>Belum ada env vars yang dicatat.</p>}
+      </div>
+
+      <div style={{ display: "flex", gap: 8 }}>
+        <select value={newStatus} onChange={(e) => setNewStatus(e.target.value as "set" | "missing" | "insecure")} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "7px 10px", fontSize: 12, fontWeight: 600, outline: "none", background: "white", color: "var(--text-primary)", flexShrink: 0 }}>
+          <option value="set">✅ Set</option>
+          <option value="missing">❌ Missing</option>
+          <option value="insecure">⚠️ Insecure</option>
+        </select>
+        <input value={newKey} onChange={(e) => setNewKey(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addVar()} placeholder="VARIABLE_NAME" style={{ flex: 1, border: "1px solid var(--border)", borderRadius: 8, padding: "7px 12px", fontSize: 12, fontFamily: "monospace", outline: "none", background: "white", color: "var(--text-primary)" }} onFocus={(e) => (e.target.style.borderColor = "var(--indigo)")} onBlur={(e) => (e.target.style.borderColor = "var(--border)")} />
+        <motion.button onClick={addVar} disabled={!newKey.trim()} whileHover={{ scale: 1.03 }} style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: newKey.trim() ? "var(--indigo)" : "#e2e8f0", color: newKey.trim() ? "white" : "#94a3b8", cursor: newKey.trim() ? "pointer" : "default", fontSize: 12, fontWeight: 600 }}>
+          + Tambah
+        </motion.button>
+      </div>
+    </div>
+  );
+}
+
+function ChangelogSection() {
+  const [entries, setEntries] = useState<{ id: number; version: string; date: string; type: "feat" | "fix" | "improve" | "break"; text: string }[]>([]);
+  const [form, setForm] = useState({ version: "", date: new Date().toISOString().split("T")[0], type: "feat" as "feat" | "fix" | "improve" | "break", text: "" });
+
+  const typeConfig = {
+    feat: { label: "✨ Feature", color: "#6366f1", bg: "#eef2ff" },
+    fix: { label: "🐛 Fix", color: "#ef4444", bg: "#fee2e2" },
+    improve: { label: "⚡ Improve", color: "#f59e0b", bg: "#fef3c7" },
+    break: { label: "💥 Breaking", color: "#dc2626", bg: "#fee2e2" },
+  };
+
+  const add = () => {
+    if (!form.text.trim() || !form.version.trim()) return;
+    setEntries(prev => [{ id: Date.now(), ...form }, ...prev]);
+    setForm(prev => ({ ...prev, text: "" }));
+  };
+
+  const grouped = entries.reduce((acc, e) => {
+    const key = e.version;
+    if (!acc[key]) acc[key] = { version: e.version, date: e.date, items: [] };
+    acc[key].items.push(e);
+    return acc;
+  }, {} as Record<string, { version: string; date: string; items: typeof entries }>);
+
+  return (
+    <div className="card" style={{ padding: 20 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
+        <GitCommit size={15} color="#8b5cf6" />
+        <p style={{ fontSize: 13, fontWeight: 700, color: "var(--text-primary)" }}>Changelog Entries</p>
+      </div>
+
+      {/* Add form */}
+      <div style={{ background: "#f8fafc", borderRadius: 10, padding: 14, border: "1px solid var(--border)", marginBottom: 16 }}>
+        <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+          <input value={form.version} onChange={(e) => setForm(p => ({ ...p, version: e.target.value }))} placeholder="v1.0.0" style={{ width: 90, border: "1px solid var(--border)", borderRadius: 8, padding: "6px 10px", fontSize: 12, fontFamily: "monospace", outline: "none", background: "white", color: "var(--text-primary)" }} onFocus={(e) => (e.target.style.borderColor = "var(--indigo)")} onBlur={(e) => (e.target.style.borderColor = "var(--border)")} />
+          <input type="date" value={form.date} onChange={(e) => setForm(p => ({ ...p, date: e.target.value }))} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "6px 10px", fontSize: 12, outline: "none", background: "white", color: "var(--text-primary)" }} />
+          <select value={form.type} onChange={(e) => setForm(p => ({ ...p, type: e.target.value as "feat" | "fix" | "improve" | "break" }))} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "6px 10px", fontSize: 12, outline: "none", background: "white", color: "var(--text-primary)" }}>
+            <option value="feat">✨ Feature</option>
+            <option value="fix">🐛 Fix</option>
+            <option value="improve">⚡ Improve</option>
+            <option value="break">💥 Breaking</option>
+          </select>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <input value={form.text} onChange={(e) => setForm(p => ({ ...p, text: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="Describe perubahan..." style={{ flex: 1, border: "1px solid var(--border)", borderRadius: 8, padding: "6px 12px", fontSize: 12, outline: "none", background: "white", color: "var(--text-primary)" }} onFocus={(e) => (e.target.style.borderColor = "var(--indigo)")} onBlur={(e) => (e.target.style.borderColor = "var(--border)")} />
+          <motion.button onClick={add} disabled={!form.text.trim() || !form.version.trim()} whileHover={{ scale: 1.03 }} style={{ padding: "6px 14px", borderRadius: 8, border: "none", background: form.text.trim() && form.version.trim() ? "var(--indigo)" : "#e2e8f0", color: form.text.trim() && form.version.trim() ? "white" : "#94a3b8", cursor: form.text.trim() && form.version.trim() ? "pointer" : "default", fontSize: 12, fontWeight: 600 }}>
+            + Tambah
+          </motion.button>
+        </div>
+      </div>
+
+      {/* Grouped by version */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        {Object.values(grouped).map((group) => (
+          <div key={group.version} style={{ border: "1px solid var(--border)", borderRadius: 10, overflow: "hidden" }}>
+            <div style={{ padding: "10px 14px", background: "#f8fafc", borderBottom: "1px solid var(--border)", display: "flex", alignItems: "center", gap: 10 }}>
+              <code style={{ fontSize: 13, fontWeight: 800, color: "#8b5cf6" }}>{group.version}</code>
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{group.date}</span>
+            </div>
+            <div style={{ padding: "8px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
+              {group.items.map((item) => (
+                <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ fontSize: 10, fontWeight: 700, color: typeConfig[item.type].color, background: typeConfig[item.type].bg, padding: "2px 8px", borderRadius: 99, flexShrink: 0 }}>
+                    {typeConfig[item.type].label}
+                  </span>
+                  <p style={{ flex: 1, fontSize: 12, color: "var(--text-primary)" }}>{item.text}</p>
+                  <button onClick={() => setEntries(prev => prev.filter(e => e.id !== item.id))} style={{ border: "none", background: "transparent", cursor: "pointer", padding: 2, opacity: 0.4 }}>
+                    <X size={11} color="#ef4444" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+        {Object.keys(grouped).length === 0 && <p style={{ fontSize: 12, color: "var(--text-muted)", padding: "8px 0" }}>Belum ada changelog entries.</p>}
+      </div>
+    </div>
+  );
+}
+
 export default function KnowledgePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const queryClient = useQueryClient();
@@ -413,6 +623,11 @@ export default function KnowledgePage({ params }: { params: Promise<{ id: string
                       )}
                     </div>
                   </div>
+
+                  {/* Tab-specific structured section */}
+                  {activeTab === "testing" && <TestingSection />}
+                  {activeTab === "deployment" && <DeploymentSection />}
+                  {activeTab === "changelog" && <ChangelogSection />}
 
                   {/* Text editor */}
                   <div className="card" style={{ padding: 20 }}>

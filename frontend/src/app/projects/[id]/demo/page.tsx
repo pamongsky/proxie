@@ -158,7 +158,6 @@ export default function DemoPage({ params }: { params: Promise<{ id: string }> }
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [generated, setGenerated] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const authHeaders = () => ({ Authorization: `Bearer ${AUTH_TOKEN}` });
@@ -206,7 +205,6 @@ export default function DemoPage({ params }: { params: Promise<{ id: string }> }
   const handleGenerate = async () => {
     setStreaming(true);
     setStreamText("");
-    setGenerated(false);
     setError(null);
     setLatestPlans(null);
 
@@ -232,7 +230,6 @@ export default function DemoPage({ params }: { params: Promise<{ id: string }> }
         setStreamText((prev) => prev + chunk);
       }
 
-      setGenerated(true);
       // After streaming done, fetch the saved plan
       await fetchLatest();
     } catch (e: unknown) {
@@ -356,9 +353,9 @@ export default function DemoPage({ params }: { params: Promise<{ id: string }> }
                 </div>
                 <div
                   className="demo-content"
-                  style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.9, whiteSpace: "pre-wrap", fontFamily: "inherit" }}
+                  style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.9 }}
                 >
-                  {streamText}
+                  <ReactMarkdown>{streamText}</ReactMarkdown>
                   <motion.span
                     animate={{ opacity: [1, 0, 1] }}
                     transition={{ duration: 0.7, repeat: Infinity }}

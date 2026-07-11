@@ -109,7 +109,8 @@ async def generate_demo_plan_streaming(
         "3. **Potential Questions** — pertanyaan yang kemungkinan ditanya client + jawaban terbaik\n"
         "4. **Objection Handling** — cara menangani keberatan umum selama demo\n"
         "5. **Closing** — cara menutup demo dan next steps yang harus diusulkan\n\n"
-        "Tulis dalam Bahasa Indonesia. Setiap tahap harus spesifik untuk project dan client ini."
+        "Tulis dalam Bahasa Indonesia. Setiap tahap harus spesifik untuk project dan client ini.\n"
+        "PENTING: Jangan gunakan em dash (—) sama sekali. Gunakan titik dua (:) atau kalimat baru."
     )
 
     client = get_client()

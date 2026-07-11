@@ -91,6 +91,7 @@ export default function ProjectsPage() {
   const [step, setStep] = useState<"input" | "review">("input");
   const [rawInput, setRawInput] = useState("");
   const [analyzed, setAnalyzed] = useState<AnalyzedProject | null>(null);
+  const [hasAnalyzed, setHasAnalyzed] = useState(false);
   const [filterStatus, setFilterStatus] = useState("all");
   const [search, setSearch] = useState("");
 
@@ -102,7 +103,7 @@ export default function ProjectsPage() {
   const analyzeMutation = useMutation({
     mutationFn: (raw_input: string) =>
       api.post("/projects/analyze", { raw_input }).then((r) => r.data),
-    onSuccess: (data) => { setAnalyzed(data); setStep("review"); },
+    onSuccess: (data) => { setAnalyzed(data); setStep("review"); setHasAnalyzed(true); },
   });
 
   const createMutation = useMutation({
@@ -114,7 +115,7 @@ export default function ProjectsPage() {
   });
 
   const closeModal = () => {
-    setShowModal(false); setStep("input"); setRawInput(""); setAnalyzed(null);
+    setShowModal(false); setStep("input"); setRawInput(""); setAnalyzed(null); setHasAnalyzed(false);
   };
 
   const filtered = projects.filter((p: Project) => {
@@ -362,7 +363,7 @@ export default function ProjectsPage() {
               position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", backdropFilter: "blur(6px)",
               display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 24,
             }}
-            onClick={(e) => e.target === e.currentTarget && closeModal()}
+            onClick={(e) => e.target === e.currentTarget && step === "input" && closeModal()}
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.94, y: 20 }}
@@ -432,16 +433,23 @@ export default function ProjectsPage() {
                         <p style={{ fontSize: 12, color: "#dc2626" }}>Gagal menganalisis. Periksa koneksi backend dan coba lagi.</p>
                       </div>
                     )}
+                    {hasAnalyzed && (
+                      <div style={{ background: "#fef3c7", border: "1px solid #fcd34d", borderRadius: 8, padding: "10px 14px" }}>
+                        <p style={{ fontSize: 12, color: "#92400e" }}>⚠️ Sudah pernah dianalisis. Re-analisis akan pakai token AI lagi. Yakin mau ganti teks dan analisis ulang?</p>
+                      </div>
+                    )}
                     <motion.button
                       onClick={() => analyzeMutation.mutate(rawInput)}
                       disabled={!rawInput.trim() || analyzeMutation.isPending}
                       whileHover={{ scale: !rawInput.trim() ? 1 : 1.02 }}
                       whileTap={{ scale: 0.98 }}
                       className="btn-primary"
-                      style={{ justifyContent: "center", opacity: !rawInput.trim() ? 0.5 : 1 }}
+                      style={{ justifyContent: "center", opacity: !rawInput.trim() ? 0.5 : 1, background: hasAnalyzed ? "#f59e0b" : undefined }}
                     >
                       {analyzeMutation.isPending ? (
                         <><Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> AI sedang menganalisis...</>
+                      ) : hasAnalyzed ? (
+                        <><Wand2 size={14} /> Re-analisis (pakai token)</>
                       ) : (
                         <><Wand2 size={14} /> Analisis dengan AI</>
                       )}

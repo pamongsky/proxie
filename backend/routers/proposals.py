@@ -16,14 +16,14 @@ async def generate_proposal(project_id: str, body: ProposalCreate):
 
         from routers.brain import get_brain_data
         from services.prompt_builder import build_proposal_prompt
-        from services.claude_service import generate_proposal
+        from services.groq_service import generate_proposal_groq
 
         brain = get_brain_data()
         project = project_result.data
         project["tech_stack"] = project.get("tech_stack") or []
 
         system, user = build_proposal_prompt(brain, project, body.additional_instructions)
-        content = await generate_proposal(system, user)
+        content = await generate_proposal_groq(system, user)
 
         # Get version number
         existing = supabase.table("proposals").select("version")\

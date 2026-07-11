@@ -14,4 +14,8 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 
+# Suppress noisy third-party debug logs
+for noisy in ("httpcore", "httpx", "hpack", "h2", "apscheduler.scheduler", "tzlocal"):
+    logging.getLogger(noisy).setLevel(logging.WARNING)
+
 logger = logging.getLogger("proxie")

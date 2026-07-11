@@ -8,7 +8,7 @@ load_dotenv()
 
 VOYAGE_API_KEY = os.getenv("VOYAGE_API_KEY")
 EMBEDDING_MODEL = "voyage-4-lite"
-EMBEDDING_DIMENSIONS = 512
+EMBEDDING_DIMENSIONS = 1024
 
 _client = None
 

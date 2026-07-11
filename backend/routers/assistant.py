@@ -48,7 +48,7 @@ async def assistant_websocket(websocket: WebSocket, project_id: str):
     logger.info(f"Assistant WebSocket connected for project {project_id}")
 
     try:
-        project_result = supabase.table("projects").select("*").eq("id", project_id).single().execute()
+        project_result = supabase.table("projects").select("id, title, client_name, description, tech_stack, rate, currency, notes, status").eq("id", project_id).single().execute()
         if not project_result.data:
             await websocket.send_json({"type": "error", "message": "Project not found"})
             await websocket.close()
@@ -104,9 +104,10 @@ async def assistant_websocket(websocket: WebSocket, project_id: str):
                 "content": full_response,
             }).execute()
 
-            # Background memory consolidation
-            conv_text = f"User: {user_message}\nAssistant: {full_response}"
-            await consolidate_memories(conv_text, "chat", project_id)
+            # Background memory consolidation — hanya kalau cukup substantif (>200 char)
+            if len(user_message) + len(full_response) > 200:
+                conv_text = f"User: {user_message}\nAssistant: {full_response}"
+                await consolidate_memories(conv_text, "chat", project_id)
 
     except WebSocketDisconnect:
         logger.info(f"Assistant WebSocket disconnected for project {project_id}")

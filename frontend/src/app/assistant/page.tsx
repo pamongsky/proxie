@@ -6,16 +6,15 @@ import { Header } from "@/components/layout/header";
 import { Sidebar } from "@/components/layout/sidebar";
 import { useQuery } from "@tanstack/react-query";
 import { api, WS_URL } from "@/lib/api";
-import { formatDate, formatTime } from "@/lib/utils";
+import { formatTime } from "@/lib/utils";
 import {
   MessageSquare, Send, Loader2, AlertTriangle, X,
-  User, Bot, Copy, Check, RefreshCw, ChevronDown,
+  User, Bot, Copy, Check, RefreshCw,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 
 interface Project { id: string; title: string; client_name: string; }
-interface ChatMessage { id: string; role: string; content: string; created_at: string; }
 
 function TypingDots() {
   return (
@@ -85,7 +84,7 @@ function ChatBubble({ msg, isStreaming }: { msg: { role: string; content: string
           {isUser ? (
             <p style={{ margin: 0 }}>{msg.content}</p>
           ) : (
-            <div className="markdown-content" style={{ margin: 0 }}>
+            <div className="markdown-briefing" style={{ margin: 0 }}>
               <ReactMarkdown>{msg.content}</ReactMarkdown>
             </div>
           )}
@@ -188,6 +187,7 @@ function AssistantPageInner() {
 
   useEffect(() => {
     if (selectedProject) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setMessages([]);
       setStreamingContent("");
       setIsStreaming(false);

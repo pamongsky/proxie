@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, Suspense } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { Header } from "@/components/layout/header";
 import { Sidebar } from "@/components/layout/sidebar";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -23,7 +23,6 @@ function DebriefPageInner() {
 
   const [selectedProject, setSelectedProject] = useState<string>(preselectedProject || "");
   const [copied, setCopied] = useState(false);
-  const [generating, setGenerating] = useState(false);
   const [generatedDebrief, setGeneratedDebrief] = useState<Debrief | null>(null);
 
   const { data: projects = [] } = useQuery<Project[]>({
@@ -31,7 +30,7 @@ function DebriefPageInner() {
     queryFn: () => api.get("/projects").then((r) => r.data),
   });
 
-  const { data: debrief, isLoading, refetch } = useQuery<Debrief>({
+  const { data: debrief, isLoading } = useQuery<Debrief>({
     queryKey: ["debrief", selectedProject],
     queryFn: () => api.get(`/debrief/${selectedProject}`).then((r) => r.data).catch(() => null),
     enabled: !!selectedProject,
@@ -238,7 +237,7 @@ function DebriefPageInner() {
               {/* Debrief body */}
               <div style={{ padding: 28 }}>
                 <div
-                  className="debrief-content"
+                  className="markdown-briefing"
                   style={{ fontSize: 14, color: "var(--text-secondary)", lineHeight: 1.9 }}
                 >
                   <ReactMarkdown>{currentDebrief.lessons_learned}</ReactMarkdown>

@@ -222,20 +222,29 @@ async def process_tab_to_memories(project_id: str, tab: str) -> int:
 
     combined = "\n\n".join(content_parts)
 
-    from services.claude_service import call_claude_with_caching
-    system_prompt = "Kamu adalah AI yang mengekstrak insight teknikal dari dokumentasi project."
+    from services.groq_service import groq_complete
+    import json, re
+    system_prompt = "Kamu adalah AI yang mengekstrak insight teknikal dari dokumentasi project. Selalu respond dengan JSON array yang valid."
     user_message = (
         f"Ekstrak 5-8 insight teknikal yang paling penting dan actionable dari Knowledge Base tab '{tab}' berikut:\n\n"
         f"{combined}\n\n"
         "Format output sebagai list JSON:\n"
         '[{"content": "insight dalam bahasa Indonesia", "importance_score": 0.7}, ...]\n'
-        "Tulis setiap insight dalam satu kalimat yang jelas dan spesifik."
+        "Tulis setiap insight dalam satu kalimat yang jelas dan spesifik. Output HANYA JSON array."
     )
 
-    response_text = await call_claude_with_caching(system_prompt, user_message, max_tokens=1000)
-
-    from services.claude_service import parse_json_response
-    insights = parse_json_response(response_text)
+    try:
+        response_text = await groq_complete(system_prompt, user_message, max_tokens=1000, feature="knowledge_insights")
+        try:
+            insights = json.loads(response_text)
+        except json.JSONDecodeError:
+            json_match = re.search(r"\[.*\]", response_text, re.DOTALL)
+            insights = json.loads(json_match.group()) if json_match else []
+    except Exception:
+        # Fallback ke Claude
+        from services.claude_service import call_claude_with_caching, parse_json_response
+        response_text = await call_claude_with_caching(system_prompt, user_message, max_tokens=1000)
+        insights = parse_json_response(response_text)
 
     saved = 0
     for insight in insights:

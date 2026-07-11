@@ -14,8 +14,12 @@ import {
   Bell,
   Upload,
   ClipboardList,
-  Zap,
   LayoutDashboard,
+  Library,
+  Timer,
+  Mic,
+  BarChart2,
+  Download,
 } from "lucide-react";
 
 const navItems = [
@@ -23,11 +27,14 @@ const navItems = [
   { href: "/brain", label: "Brain", icon: Brain },
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/call", label: "Call Session", icon: Phone, highlight: true },
+  { href: "/interview", label: "Interview", icon: Mic },
   { href: "/assistant", label: "AI Assistant", icon: MessageSquare },
   { href: "/warnings", label: "Warnings", icon: AlertTriangle },
   { href: "/proposals", label: "Proposals", icon: FileText },
   { href: "/phrases", label: "Phrase Bank", icon: BookOpen },
+  { href: "/templates", label: "Templates", icon: Library },
   { href: "/reminders", label: "Reminders", icon: Bell },
+  { href: "/monitoring", label: "Monitoring", icon: BarChart2 },
   { href: "/import", label: "Import Chat", icon: Upload },
   { href: "/debrief", label: "Debrief", icon: ClipboardList },
 ];
@@ -60,7 +67,7 @@ export function Sidebar() {
             justifyContent: "center",
             boxShadow: "0 4px 12px rgba(99,102,241,0.35)",
           }}>
-            <Zap size={16} color="white" fill="white" />
+            <span style={{ fontSize: 16, fontWeight: 800, color: "white", letterSpacing: "-0.5px" }}>P</span>
           </div>
           <div>
             <div style={{ fontSize: 15, fontWeight: 700, color: "var(--text-primary)", letterSpacing: "-0.3px" }}>
@@ -135,6 +142,40 @@ export function Sidebar() {
         borderTop: "1px solid var(--border)",
         marginTop: 8,
       }}>
+        {/* Download Electron Button */}
+        <a
+          href="http://localhost:8000/downloads/electron"
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ textDecoration: "none" }}
+        >
+          <motion.div
+            whileHover={{ scale: 1.02, boxShadow: "0 4px 16px rgba(99,102,241,0.35)" }}
+            whileTap={{ scale: 0.98 }}
+            style={{
+              padding: "10px 12px",
+              marginBottom: 12,
+              background: "linear-gradient(135deg, #6366f1, #4f46e5)",
+              borderRadius: 10,
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              cursor: "pointer",
+              boxShadow: "0 2px 8px rgba(99,102,241,0.25)",
+            }}
+          >
+            <Download size={16} color="white" style={{ flexShrink: 0 }} />
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: "white" }}>
+                Download Electron
+              </div>
+              <div style={{ fontSize: 10, color: "rgba(255,255,255,0.8)" }}>
+                Desktop auto-type app
+              </div>
+            </div>
+          </motion.div>
+        </a>
+
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px" }}>
           <div style={{
             width: 32,

@@ -127,3 +127,23 @@ html, body {
 .animate-fade-up {
   animation: fadeUp 0.35s ease forwards;
 }
+
+.markdown-briefing h1, .markdown-briefing h2, .markdown-briefing h3,
+.demo-content h1, .demo-content h2, .demo-content h3 {
+  color: var(--text-primary); font-weight: 700; margin-top: 16px; margin-bottom: 6px;
+}
+.markdown-briefing h1 { font-size: 16px; }
+.markdown-briefing h2 { font-size: 14px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+.markdown-briefing h3 { font-size: 13px; }
+.markdown-briefing p { margin-bottom: 8px; }
+.markdown-briefing ul, .markdown-briefing ol { padding-left: 18px; margin-bottom: 8px; }
+.markdown-briefing li { margin-bottom: 4px; }
+.markdown-briefing strong { color: var(--text-primary); font-weight: 700; }
+.markdown-briefing blockquote {
+  border-left: 3px solid var(--indigo); padding: 6px 12px;
+  background: var(--indigo-light); border-radius: 0 6px 6px 0;
+  margin: 8px 0; color: var(--text-primary); font-style: italic;
+}
+.markdown-briefing hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+.markdown-briefing code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+

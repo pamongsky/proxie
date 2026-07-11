@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, Suspense } from "react";
+import ReactMarkdown from "react-markdown";
 import { motion, AnimatePresence } from "framer-motion";
 import { Header } from "@/components/layout/header";
 import { Sidebar } from "@/components/layout/sidebar";
@@ -104,14 +105,13 @@ function ProposalCard({ proposal, isLatest }: { proposal: Proposal; isLatest: bo
             style={{ overflow: "hidden" }}
           >
             <div style={{ padding: 20 }}>
-              <div style={{
+              <div className="markdown-briefing" style={{
                 background: "#f8fafc", borderRadius: 12, padding: 20,
                 fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.8,
-                whiteSpace: "pre-wrap", maxHeight: 500, overflow: "auto",
+                maxHeight: 500, overflow: "auto",
                 border: "1px solid var(--border)",
-                fontFamily: "'Inter', sans-serif",
               }}>
-                {proposal.content}
+                <ReactMarkdown>{proposal.content}</ReactMarkdown>
               </div>
             </div>
           </motion.div>

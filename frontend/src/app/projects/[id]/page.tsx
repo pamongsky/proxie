@@ -12,7 +12,7 @@ import { use } from "react";
 import {
   ArrowLeft, Phone, MessageSquare, FileText, AlertTriangle, Upload,
   CheckCircle, Calendar, Loader2, Plus,
-  Trash2, Activity, Target, BookOpen, Sparkles,
+  Trash2, Activity, Target, BookOpen, Sparkles, Timer, Paperclip, Download, File as FileIcon, Pencil, X, Code2,
 } from "lucide-react";
 
 interface Milestone {
@@ -34,13 +34,14 @@ interface Warning {
   created_at: string;
 }
 
-type TabKey = "overview" | "milestones" | "warnings" | "history" | "import";
+type TabKey = "overview" | "milestones" | "warnings" | "history" | "files" | "import";
 
 const TABS: { key: TabKey; label: string; icon: React.ElementType }[] = [
   { key: "overview", label: "Overview", icon: Activity },
   { key: "milestones", label: "Milestones", icon: Target },
   { key: "warnings", label: "Warning History", icon: AlertTriangle },
   { key: "history", label: "Call History", icon: Phone },
+  { key: "files", label: "Files", icon: Paperclip },
   { key: "import", label: "Import Chat", icon: Upload },
 ];
 
@@ -164,6 +165,30 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [showMilestoneForm, setShowMilestoneForm] = useState(false);
   const [milestoneForm, setMilestoneForm] = useState({ title: "", description: "", due_date: "" });
+  const [fileUploading, setFileUploading] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editForm, setEditForm] = useState<Record<string, string | number | string[] | null>>({});
+  const [reAnalyzedFields, setReAnalyzedFields] = useState<string[]>([]);
+  const [reAnalyzeSuccess, setReAnalyzeSuccess] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const [showStatusDropdown, setShowStatusDropdown] = useState(false);
+
+  const STATUS_OPTIONS = [
+    { value: "active", label: "Active", color: "#16a34a", bg: "#dcfce7" },
+    { value: "on_hold", label: "On Hold", color: "#d97706", bg: "#fef3c7" },
+    { value: "completed", label: "Completed", color: "#6366f1", bg: "#eef2ff" },
+    { value: "cancelled", label: "Cancelled", color: "#dc2626", bg: "#fee2e2" },
+  ];
+
+  const quickStatusMutation = useMutation({
+    mutationFn: (newStatus: string) => api.put(`/projects/${id}`, { status: newStatus }).then((r) => r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["project", id] });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      setShowStatusDropdown(false);
+    },
+  });
 
   const { data: project, isLoading: projectLoading } = useQuery({
     queryKey: ["project", id],
@@ -188,6 +213,79 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
     enabled: activeTab === "history" && !!id,
   });
 
+  const { data: projectFiles = [], refetch: refetchFiles } = useQuery({
+    queryKey: ["files", id],
+    queryFn: () => api.get(`/files/${id}`).then((r) => r.data),
+    enabled: activeTab === "files" && !!id,
+  });
+
+  const reAnalyzeMutation = useMutation({
+    mutationFn: (text: string) => api.post("/projects/analyze", { raw_input: text }).then((r) => r.data),
+    onSuccess: (data) => {
+      const changed: string[] = [];
+      setEditForm((prev) => {
+        const next = { ...prev };
+        const fieldMap: Record<string, unknown> = {
+          title: data.title,
+          client_name: data.client_name,
+          description: data.description,
+          tech_stack: data.tech_stack,
+          rate: data.rate,
+          currency: data.currency,
+          deadline: data.deadline ? new Date(data.deadline).toISOString().split("T")[0] : null,
+          notes: data.notes,
+        };
+        for (const [key, val] of Object.entries(fieldMap)) {
+          if (val !== null && val !== undefined && val !== "" && JSON.stringify(val) !== JSON.stringify(prev[key])) {
+            next[key] = val as string | number | string[];
+            changed.push(key);
+          }
+        }
+        return next;
+      });
+      setReAnalyzedFields(changed);
+      setReAnalyzeSuccess(true);
+      setTimeout(() => setReAnalyzeSuccess(false), 5000);
+    },
+  });
+
+  const updateProject = useMutation({
+    mutationFn: (data: Record<string, string | number | string[] | null>) => {
+      const cleaned: Record<string, string | number | string[] | null> = {};
+      for (const [k, v] of Object.entries(data)) {
+        if (v === "" || v === null || v === undefined) {
+          cleaned[k] = null;
+        } else {
+          cleaned[k] = v;
+        }
+      }
+      return api.put(`/projects/${id}`, cleaned).then((r) => r.data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["project", id] });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      setShowEditModal(false);
+    },
+    onError: () => {
+      setUploadError("Gagal menyimpan perubahan project. Coba lagi.");
+    },
+  });
+
+  const openEditModal = () => {
+    setEditForm({
+      title: project.title || "",
+      client_name: project.client_name || "",
+      description: project.description || "",
+      tech_stack: project.tech_stack || [],
+      rate: project.rate || "",
+      currency: project.currency || "USD",
+      deadline: project.deadline ? new Date(project.deadline).toISOString().split("T")[0] : "",
+      notes: project.notes || "",
+      status: project.status || "active",
+    });
+    setShowEditModal(true);
+  };
+
   const createMilestone = useMutation({
     mutationFn: (data: typeof milestoneForm) =>
       api.post(`/milestones/${id}`, data).then((r) => r.data),
@@ -196,19 +294,70 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
       setShowMilestoneForm(false);
       setMilestoneForm({ title: "", description: "", due_date: "" });
     },
+    onError: () => setUploadError("Gagal membuat milestone. Coba lagi."),
   });
 
   const completeMilestone = useMutation({
     mutationFn: (milestoneId: string) =>
       api.put(`/milestones/${milestoneId}`, { status: "completed" }).then((r) => r.data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["milestones", id] }),
+    onError: () => setUploadError("Gagal update milestone. Coba lagi."),
   });
 
   const deleteMilestone = useMutation({
     mutationFn: (milestoneId: string) =>
       api.delete(`/milestones/${milestoneId}`).then((r) => r.data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["milestones", id] }),
+    onError: () => setUploadError("Gagal hapus milestone. Coba lagi."),
   });
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Client-side validation sebelum kirim ke backend
+    const ALLOWED = ["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","text/plain","text/csv","image/png","image/jpeg","image/webp","application/zip"];
+    if (!ALLOWED.includes(file.type)) {
+      setUploadError(`Tipe file tidak didukung: ${file.type || "unknown"}. Gunakan PDF, Word, Excel, TXT, CSV, gambar, atau ZIP.`);
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setUploadError(`File terlalu besar (${(file.size / 1024 / 1024).toFixed(1)} MB). Maksimal 20 MB.`);
+      e.target.value = "";
+      return;
+    }
+
+    setUploadError(null);
+    setFileUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      await api.post(`/files/${id}`, formData, { headers: { "Content-Type": "multipart/form-data" } });
+      refetchFiles();
+    } catch (err: unknown) {
+      const msg = (err as {response?: {data?: {detail?: string}}})?.response?.data?.detail || "Gagal upload file. Coba lagi.";
+      setUploadError(msg);
+    } finally {
+      setFileUploading(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleFileDelete = async (fileId: string) => {
+    try {
+      await api.delete(`/files/${id}/${fileId}`);
+      refetchFiles();
+    } catch {
+      setUploadError("Gagal menghapus file. Coba lagi.");
+    }
+  };
+
+  const formatFileSize = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
 
   if (projectLoading) return (
     <div style={{ display: "flex", height: "100%", background: "var(--bg)" }}>
@@ -255,6 +404,18 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                   <BookOpen size={13} /> Knowledge Base
                 </motion.button>
               </Link>
+              <Link href={`/projects/${id}/codebase`}>
+                <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
+                  style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 14px", borderRadius: 8, border: "1px solid var(--border)", background: "white", cursor: "pointer", fontSize: 12, fontWeight: 600, color: "var(--text-secondary)" }}>
+                  <Code2 size={13} /> Codebase
+                </motion.button>
+              </Link>
+              <Link href={`/projects/${id}/deadline`}>
+                <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
+                  style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 14px", borderRadius: 8, border: "1px solid var(--border)", background: "white", cursor: "pointer", fontSize: 12, fontWeight: 600, color: "var(--text-secondary)" }}>
+                  <Timer size={13} /> Deadline Simulator
+                </motion.button>
+              </Link>
               <Link href={`/projects/${id}/demo`}>
                 <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
                   style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 14px", borderRadius: 8, border: "1px solid var(--border)", background: "white", cursor: "pointer", fontSize: 12, fontWeight: 600, color: "var(--text-secondary)" }}>
@@ -296,14 +457,83 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                   <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.5px" }}>{project.title}</h2>
                   <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 4 }}>{project.client_name}</p>
                 </div>
-                <span style={{
-                  fontSize: 11, fontWeight: 700,
-                  background: project.status === "active" ? "#dcfce7" : "#eef2ff",
-                  color: project.status === "active" ? "#16a34a" : "#6366f1",
-                  padding: "4px 12px", borderRadius: 99,
-                }}>
-                  {project.status === "active" ? "Active" : project.status}
-                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  {/* Quick status dropdown */}
+                  <div style={{ position: "relative" }}>
+                    {(() => {
+                      const s = STATUS_OPTIONS.find(o => o.value === project.status) || STATUS_OPTIONS[0];
+                      return (
+                        <button
+                          onClick={() => setShowStatusDropdown(!showStatusDropdown)}
+                          style={{
+                            fontSize: 11, fontWeight: 700,
+                            background: s.bg, color: s.color,
+                            padding: "4px 10px 4px 12px", borderRadius: 99,
+                            border: "none", cursor: "pointer",
+                            display: "flex", alignItems: "center", gap: 4,
+                            transition: "opacity 0.15s",
+                          }}
+                        >
+                          {s.label}
+                          <span style={{ fontSize: 9 }}>▼</span>
+                        </button>
+                      );
+                    })()}
+                    <AnimatePresence>
+                      {showStatusDropdown && (
+                        <motion.div
+                          initial={{ opacity: 0, y: -6, scale: 0.95 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: -6, scale: 0.95 }}
+                          transition={{ duration: 0.12 }}
+                          style={{
+                            position: "absolute", top: "calc(100% + 6px)", left: 0,
+                            background: "white", borderRadius: 12, padding: 6,
+                            border: "1px solid var(--border)", zIndex: 100,
+                            boxShadow: "0 8px 24px rgba(0,0,0,0.12)", minWidth: 140,
+                          }}
+                        >
+                          {STATUS_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.value}
+                              onClick={() => quickStatusMutation.mutate(opt.value)}
+                              disabled={opt.value === project.status || quickStatusMutation.isPending}
+                              style={{
+                                width: "100%", display: "flex", alignItems: "center", gap: 8,
+                                padding: "7px 10px", borderRadius: 8, border: "none",
+                                background: opt.value === project.status ? opt.bg : "transparent",
+                                cursor: opt.value === project.status ? "default" : "pointer",
+                                fontSize: 12, fontWeight: 600, color: opt.color,
+                                transition: "background 0.1s",
+                                opacity: opt.value === project.status ? 0.7 : 1,
+                              }}
+                              onMouseEnter={(e) => { if (opt.value !== project.status) e.currentTarget.style.background = opt.bg; }}
+                              onMouseLeave={(e) => { if (opt.value !== project.status) e.currentTarget.style.background = "transparent"; }}
+                            >
+                              {quickStatusMutation.isPending && opt.value !== project.status ? (
+                                <Loader2 size={11} style={{ animation: "spin 1s linear infinite" }} />
+                              ) : (
+                                <span style={{ width: 8, height: 8, borderRadius: "50%", background: opt.color, flexShrink: 0, display: "inline-block" }} />
+                              )}
+                              {opt.label}
+                              {opt.value === project.status && <span style={{ marginLeft: "auto", fontSize: 10 }}>✓</span>}
+                            </button>
+                          ))}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                    {/* Click outside handler */}
+                    {showStatusDropdown && (
+                      <div
+                        style={{ position: "fixed", inset: 0, zIndex: 99 }}
+                        onClick={() => setShowStatusDropdown(false)}
+                      />
+                    )}
+                  </div>
+                  <button onClick={openEditModal} style={{ border: "none", background: "#f1f5f9", borderRadius: 8, cursor: "pointer", padding: "6px 8px", display: "flex", alignItems: "center" }}>
+                    <Pencil size={13} color="var(--text-secondary)" />
+                  </button>
+                </div>
               </div>
 
               {project.description && (
@@ -558,6 +788,85 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                   </div>
                 )}
 
+                {activeTab === "files" && (
+                  <div className="card" style={{ padding: 24 }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+                      <h3 style={{ fontSize: 14, fontWeight: 700 }}>Files</h3>
+                      <label style={{ cursor: "pointer" }}>
+                        <input type="file" style={{ display: "none" }} onChange={handleFileUpload} accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.png,.jpg,.jpeg,.webp,.zip" />
+                        <motion.div
+                          whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
+                          className="btn-primary"
+                          style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, padding: "7px 14px", borderRadius: 10, cursor: "pointer" }}
+                        >
+                          {fileUploading ? <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} /> : <Upload size={13} />}
+                          {fileUploading ? "Uploading..." : "Upload File"}
+                        </motion.div>
+                      </label>
+                    </div>
+
+                    {/* Error banner */}
+                    <AnimatePresence>
+                      {uploadError && (
+                        <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                          style={{ background: "#fff5f5", border: "1px solid #fca5a5", borderRadius: 10, padding: "10px 14px", marginBottom: 14, display: "flex", alignItems: "center", gap: 8 }}>
+                          <AlertTriangle size={14} color="#ef4444" style={{ flexShrink: 0 }} />
+                          <span style={{ fontSize: 12, color: "#dc2626", flex: 1 }}>{uploadError}</span>
+                          <button onClick={() => setUploadError(null)} style={{ border: "none", background: "transparent", cursor: "pointer", padding: 2 }}>
+                            <X size={13} color="#dc2626" />
+                          </button>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
+                    <div style={{ background: "#f0f4ff", borderRadius: 10, padding: "10px 14px", marginBottom: 16, border: "1px solid #c7d2fe" }}>
+                      <p style={{ fontSize: 12, color: "#4338ca" }}>PDF, Word, Excel, TXT, CSV, gambar, ZIP — maks 20 MB</p>
+                    </div>
+
+                    {projectFiles.length === 0 ? (
+                      <div style={{ textAlign: "center", padding: "32px 0" }}>
+                        <Paperclip size={32} color="var(--text-muted)" style={{ opacity: 0.3, display: "block", margin: "0 auto 12px" }} />
+                        <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Belum ada file yang diupload untuk project ini.</p>
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
+                        {(projectFiles as Record<string, unknown>[]).map((f, i) => (
+                          <div
+                            key={f.id as string}
+                            style={{
+                              display: "flex", alignItems: "center", gap: 12, padding: "12px 0",
+                              borderBottom: i < projectFiles.length - 1 ? "1px solid #f1f5f9" : "none",
+                            }}
+                          >
+                            <div style={{ width: 36, height: 36, borderRadius: 8, background: "#eef2ff", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                              <FileIcon size={16} color="var(--indigo)" />
+                            </div>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <p style={{ fontSize: 13, fontWeight: 600, color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {f.name as string}
+                              </p>
+                              <p style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
+                                {formatFileSize(f.file_size as number)}
+                              </p>
+                            </div>
+                            <a href={f.file_url as string} target="_blank" rel="noopener noreferrer">
+                              <button style={{ width: 32, height: 32, borderRadius: 8, border: "1px solid var(--border)", background: "white", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                                <Download size={13} color="var(--text-muted)" />
+                              </button>
+                            </a>
+                            <button
+                              onClick={() => handleFileDelete(f.id as string)}
+                              style={{ width: 32, height: 32, borderRadius: 8, border: "1px solid #fca5a5", background: "#fff5f5", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
+                            >
+                              <Trash2 size={13} color="#ef4444" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {activeTab === "import" && (
                   <div className="card" style={{ padding: 24 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
@@ -581,6 +890,127 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           </motion.div>
         </div>
       </main>
+      {/* Edit Project Modal */}
+      <AnimatePresence>
+        {showEditModal && (
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", backdropFilter: "blur(6px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 24 }}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 20 }}
+              transition={{ type: "spring", stiffness: 400, damping: 30 }}
+              style={{ width: "100%", maxWidth: 560, background: "var(--card-bg)", borderRadius: 20, border: "1px solid var(--border)", boxShadow: "0 24px 64px rgba(0,0,0,0.18)", overflow: "hidden", maxHeight: "90vh", display: "flex", flexDirection: "column" }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "20px 24px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
+                <div>
+                  <p style={{ fontSize: 15, fontWeight: 700, color: "var(--text-primary)" }}>Edit Project</p>
+                  <p style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>Edit manual atau re-analisis AI dari deskripsi</p>
+                </div>
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <motion.button
+                    onClick={() => reAnalyzeMutation.mutate(editForm.description as string || "")}
+                    disabled={reAnalyzeMutation.isPending || !editForm.description}
+                    whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+                    style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: 8, border: "1px solid var(--indigo)", background: "var(--indigo-light)", cursor: "pointer", fontSize: 12, fontWeight: 600, color: "var(--indigo)" }}
+                  >
+                    {reAnalyzeMutation.isPending ? <><Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} /> Menganalisis...</> : <><Sparkles size={12} /> Re-analisis AI</>}
+                  </motion.button>
+                  <button onClick={() => { setShowEditModal(false); setReAnalyzedFields([]); setReAnalyzeSuccess(false); }} style={{ border: "none", background: "#f1f5f9", borderRadius: 8, cursor: "pointer", padding: 7, display: "flex" }}>
+                    <X size={14} color="var(--text-secondary)" />
+                  </button>
+                </div>
+              </div>
+              <div style={{ padding: 24, overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 12 }}>
+
+                {/* Re-analyze success banner */}
+                <AnimatePresence>
+                  {reAnalyzeSuccess && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
+                      style={{ background: "#f0fdf4", border: "1px solid #86efac", borderRadius: 10, padding: "12px 16px" }}
+                    >
+                      <p style={{ fontSize: 13, fontWeight: 700, color: "#15803d", marginBottom: 4 }}>✓ AI selesai menganalisis</p>
+                      {reAnalyzedFields.length > 0 ? (
+                        <p style={{ fontSize: 12, color: "#166534" }}>
+                          Field yang diupdate: <strong>{reAnalyzedFields.map(f => ({ title: "Nama Project", client_name: "Nama Client", description: "Deskripsi", tech_stack: "Tech Stack", rate: "Rate", currency: "Mata Uang", deadline: "Deadline", notes: "Notes" }[f] || f)).join(", ")}</strong>. Periksa dan klik Simpan jika sudah sesuai.
+                        </p>
+                      ) : (
+                        <p style={{ fontSize: 12, color: "#166534" }}>Tidak ada perubahan — data sudah akurat.</p>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Re-analyze loading overlay info */}
+                {reAnalyzeMutation.isPending && (
+                  <div style={{ background: "#eef2ff", border: "1px solid #c7d2fe", borderRadius: 10, padding: "12px 16px", display: "flex", alignItems: "center", gap: 10 }}>
+                    <Loader2 size={14} color="var(--indigo)" style={{ animation: "spin 1s linear infinite", flexShrink: 0 }} />
+                    <p style={{ fontSize: 12, color: "#4338ca" }}>AI sedang membaca deskripsi dan mengekstrak data project... Harap tunggu.</p>
+                  </div>
+                )}
+
+                {[
+                  { label: "Nama Project", key: "title", type: "text" },
+                  { label: "Nama Client", key: "client_name", type: "text" },
+                  { label: "Deskripsi", key: "description", type: "textarea" },
+                  { label: "Tech Stack (pisah koma)", key: "tech_stack", type: "tech" },
+                  { label: "Rate", key: "rate", type: "number" },
+                  { label: "Mata Uang", key: "currency", type: "text" },
+                  { label: "Deadline", key: "deadline", type: "date" },
+                  { label: "Status", key: "status", type: "select" },
+                  { label: "Notes", key: "notes", type: "textarea" },
+                ].map((field) => {
+                  const isChanged = reAnalyzedFields.includes(field.key);
+                  const inputStyle = {
+                    width: "100%",
+                    border: `1px solid ${isChanged ? "#86efac" : "var(--border)"}`,
+                    borderRadius: 8, padding: "8px 12px", fontSize: 13,
+                    color: "var(--text-primary)",
+                    background: isChanged ? "#f0fdf4" : "#f8fafc",
+                    outline: "none", fontFamily: "inherit", marginTop: 6,
+                    boxSizing: "border-box" as const,
+                    transition: "border-color 0.2s, background 0.2s",
+                  };
+                  return (
+                    <div key={field.key}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <label style={{ fontSize: 11, fontWeight: 700, color: isChanged ? "#15803d" : "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>{field.label}</label>
+                        {isChanged && <span style={{ fontSize: 10, fontWeight: 700, background: "#dcfce7", color: "#15803d", padding: "1px 6px", borderRadius: 99 }}>diupdate AI</span>}
+                      </div>
+                      {field.type === "textarea" ? (
+                        <textarea value={(editForm[field.key] as string) || ""} onChange={(e) => { setEditForm({ ...editForm, [field.key]: e.target.value }); setReAnalyzedFields(prev => prev.filter(f => f !== field.key)); }} style={{ ...inputStyle, minHeight: 80, resize: "vertical", lineHeight: 1.5 }} />
+                      ) : field.type === "tech" ? (
+                        <input type="text" value={(editForm.tech_stack as string[] || []).join(", ")} onChange={(e) => { setEditForm({ ...editForm, tech_stack: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) }); setReAnalyzedFields(prev => prev.filter(f => f !== field.key)); }} style={inputStyle} />
+                      ) : field.type === "select" ? (
+                        <select value={(editForm[field.key] as string) || ""} onChange={(e) => { setEditForm({ ...editForm, [field.key]: e.target.value }); setReAnalyzedFields(prev => prev.filter(f => f !== field.key)); }} style={inputStyle}>
+                          <option value="active">Active</option>
+                          <option value="on_hold">On Hold</option>
+                          <option value="completed">Completed</option>
+                          <option value="cancelled">Cancelled</option>
+                        </select>
+                      ) : (
+                        <input type={field.type} value={(editForm[field.key] as string | number) || ""} onChange={(e) => { setEditForm({ ...editForm, [field.key]: field.type === "number" ? Number(e.target.value) : e.target.value }); setReAnalyzedFields(prev => prev.filter(f => f !== field.key)); }} style={inputStyle} />
+                      )}
+                    </div>
+                  );
+                })}
+                <motion.button
+                  onClick={() => updateProject.mutate(editForm)}
+                  disabled={updateProject.isPending || reAnalyzeMutation.isPending}
+                  whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+                  className="btn-primary" style={{ justifyContent: "center", marginTop: 8 }}
+                >
+                  {updateProject.isPending ? <><Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> Menyimpan...</> : updateProject.isSuccess ? "✓ Tersimpan!" : "Simpan Perubahan"}
+                </motion.button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
     </div>
   );

@@ -13,11 +13,19 @@ async def save_memory(
 ) -> Optional[str]:
     try:
         embedding = await generate_embedding(content)
+        # Pastikan embedding adalah list of float
+        if isinstance(embedding, str):
+            import json
+            embedding = json.loads(embedding)
+        embedding = [float(x) for x in embedding]
+        # Format sebagai string vector untuk Supabase pgvector
+        embedding_str = "[" + ",".join(str(x) for x in embedding) + "]"
+
         result = supabase.table("memories").insert({
             "project_id": project_id,
             "context_type": context_type,
             "content": content,
-            "embedding": embedding,
+            "embedding": embedding_str,
             "importance_score": importance_score,
         }).execute()
         return result.data[0]["id"] if result.data else None
@@ -39,17 +47,18 @@ async def search_relevant_memories(
             "search_project_id": project_id,
             "match_count": limit,
         }
-        result = supabase.rpc("search_memories", params).execute()
+        result = supabase.rpc("match_memories", params).execute()
 
         memories = []
         for row in result.data:
+            created_at = row.get("created_at") or None
             memories.append(Memory(
                 id=row["id"],
                 project_id=row.get("project_id"),
                 context_type=row["context_type"],
                 content=row["content"],
                 importance_score=row["importance_score"],
-                created_at=row.get("created_at", ""),
+                created_at=created_at,
             ))
         return memories
     except Exception as e:

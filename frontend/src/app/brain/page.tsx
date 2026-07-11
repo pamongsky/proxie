@@ -8,30 +8,47 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import {
   Brain, Save, Plus, Trash2, Loader2, CheckCircle,
-  User, Shield, XOctagon, MessageCircle, ChevronDown, ChevronUp,
-  Wand2, RefreshCw,
+  User, Shield, XOctagon, MessageCircle,
+  Wand2,
 } from "lucide-react";
 
-type BrainTab = "identity" | "rules" | "donts" | "style";
+type BrainTab = "identity" | "rules" | "donts" | "style" | "personal" | "sensitive" | "summary";
 
 const TABS: { key: BrainTab; label: string; icon: React.ElementType; desc: string }[] = [
   { key: "identity", label: "Identity & CV", icon: User, desc: "Siapa kamu, skill, dan pengalaman" },
   { key: "rules", label: "Persona Rules", icon: Shield, desc: "Cara AI harus berbicara" },
   { key: "donts", label: "Don'ts", icon: XOctagon, desc: "Larangan absolut untuk AI" },
   { key: "style", label: "Communication Style", icon: MessageCircle, desc: "Gaya komunikasi dengan client" },
+  { key: "personal", label: "Personal Context", icon: User, desc: "Info pribadi & work style" },
+  { key: "sensitive", label: "Sensitive Fields", icon: Shield, desc: "Data yang butuh konfirmasi" },
+  { key: "summary", label: "CV Summary", icon: Wand2, desc: "Preview spoken introduction" },
 ];
 
 interface BrainData {
   id?: string;
   identity_text: string;
   persona_rules: string[];
-  donts: string[];
+  donts: DontRule[];
   communication_style: string;
+  personal_context: string;
+  work_style: string;
+  availability: string;
+  sensitive_fields: SensitiveField[];
+}
+
+interface DontRule {
+  rule: string;
+  type: "never_answer" | "ask_first";
+}
+
+interface SensitiveField {
+  field: string;
+  description: string;
 }
 
 function ListEditor({ items, onChange, placeholder }: {
   items: string[];
-  onChange: (items: string[]) => void;
+  onChange: (newItems: string[]) => void;
   placeholder: string;
 }) {
   const [newItem, setNewItem] = useState("");
@@ -103,6 +120,267 @@ function ListEditor({ items, onChange, placeholder }: {
   );
 }
 
+function DontsEditor({ items, onChange }: {
+  items: DontRule[];
+  onChange: (newItems: DontRule[]) => void;
+}) {
+  const [newRule, setNewRule] = useState("");
+  const [newType, setNewType] = useState<"never_answer" | "ask_first">("never_answer");
+
+  const add = () => {
+    if (!newRule.trim()) return;
+    onChange([...items, { rule: newRule.trim(), type: newType }]);
+    setNewRule("");
+  };
+
+  const toggleType = (i: number) => {
+    const updated = [...items];
+    updated[i] = { ...updated[i], type: updated[i].type === "never_answer" ? "ask_first" : "never_answer" };
+    onChange(updated);
+  };
+
+  const remove = (i: number) => onChange(items.filter((_, j) => j !== i));
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", gap: 12, marginBottom: 4 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <span style={{ width: 10, height: 10, borderRadius: 3, background: "#fee2e2", border: "1px solid #fca5a5", display: "inline-block" }} />
+          <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 600 }}>Never Answer — AI tidak pernah jawab</span>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <span style={{ width: 10, height: 10, borderRadius: 3, background: "#fef3c7", border: "1px solid #fde68a", display: "inline-block" }} />
+          <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 600 }}>Ask First — AI tanya kamu dulu</span>
+        </div>
+      </div>
+
+      {items.map((item, i) => (
+        <motion.div
+          key={i}
+          initial={{ opacity: 0, x: -8 }}
+          animate={{ opacity: 1, x: 0 }}
+          style={{
+            display: "flex", alignItems: "center", gap: 10,
+            background: item.type === "never_answer" ? "#fff5f5" : "#fffbeb",
+            borderRadius: 10, padding: "10px 14px",
+            border: `1px solid ${item.type === "never_answer" ? "#fca5a5" : "#fde68a"}`,
+          }}
+        >
+          <button
+            onClick={() => toggleType(i)}
+            title="Klik untuk ganti tipe"
+            style={{
+              flexShrink: 0, border: "none", borderRadius: 6, cursor: "pointer",
+              padding: "3px 8px", fontSize: 10, fontWeight: 700,
+              background: item.type === "never_answer" ? "#fee2e2" : "#fef3c7",
+              color: item.type === "never_answer" ? "#dc2626" : "#d97706",
+              transition: "all 0.15s", whiteSpace: "nowrap",
+            }}
+          >
+            {item.type === "never_answer" ? "Never" : "Ask First"}
+          </button>
+          <p style={{ flex: 1, fontSize: 13, color: "var(--text-primary)", lineHeight: 1.5 }}>{item.rule}</p>
+          <motion.button
+            onClick={() => remove(i)}
+            whileHover={{ scale: 1.1 }}
+            style={{ border: "none", background: "transparent", cursor: "pointer", padding: 2, opacity: 0.5 }}
+            onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+            onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.5")}
+          >
+            <Trash2 size={13} color="#ef4444" />
+          </motion.button>
+        </motion.div>
+      ))}
+
+      <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+        <select
+          value={newType}
+          onChange={(e) => setNewType(e.target.value as "never_answer" | "ask_first")}
+          style={{
+            border: "1px solid var(--border)", borderRadius: 10, padding: "9px 12px",
+            fontSize: 12, fontWeight: 600, outline: "none", background: "white",
+            color: "var(--text-primary)", cursor: "pointer", flexShrink: 0,
+          }}
+        >
+          <option value="never_answer">Never Answer</option>
+          <option value="ask_first">Ask First</option>
+        </select>
+        <input
+          value={newRule}
+          onChange={(e) => setNewRule(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+          placeholder="Tambah larangan baru..."
+          style={{
+            flex: 1, border: "1px solid var(--border)", borderRadius: 10,
+            padding: "9px 14px", fontSize: 13, outline: "none", background: "white",
+            color: "var(--text-primary)",
+          }}
+          onFocus={(e) => (e.target.style.borderColor = "var(--indigo)")}
+          onBlur={(e) => (e.target.style.borderColor = "var(--border)")}
+        />
+        <motion.button
+          onClick={add}
+          disabled={!newRule.trim()}
+          whileHover={{ scale: 1.05 }}
+          whileTap={{ scale: 0.95 }}
+          style={{
+            width: 38, height: 38, borderRadius: 10, border: "none",
+            background: newRule.trim() ? "var(--indigo)" : "#e2e8f0",
+            cursor: newRule.trim() ? "pointer" : "default",
+            display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
+          }}
+        >
+          <Plus size={16} color={newRule.trim() ? "white" : "#94a3b8"} />
+        </motion.button>
+      </div>
+    </div>
+  );
+}
+
+function CVSummaryTab() {
+  const [summaries, setSummaries] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState<Record<string, boolean>>({});
+
+  const CONTEXTS = [
+    { key: "client_call", label: "Client Call", emoji: "📞", desc: "Saat memperkenalkan diri ke client baru", color: "#6366f1", bg: "#eef2ff" },
+    { key: "technical_interview", label: "Technical Interview", emoji: "💻", desc: "Untuk technical interview (Micro1, startup, dll)", color: "#0284c7", bg: "#e0f2fe" },
+    { key: "culture_interview", label: "Culture Interview", emoji: "🤝", desc: "Untuk HR/culture interview", color: "#16a34a", bg: "#dcfce7" },
+  ];
+
+  const generate = async (context: string) => {
+    setLoading((prev) => ({ ...prev, [context]: true }));
+    try {
+      const { api } = await import("@/lib/api");
+      const res = await api.post("/brain/summarize", { context });
+      setSummaries((prev) => ({ ...prev, [context]: res.data.summary }));
+    } catch {
+      setSummaries((prev) => ({ ...prev, [context]: "Gagal generate. Pastikan Identity Text sudah diisi." }));
+    } finally {
+      setLoading((prev) => ({ ...prev, [context]: false }));
+    }
+  };
+
+  return (
+    <div>
+      <div style={{ marginBottom: 20 }}>
+        <h3 style={{ fontSize: 15, fontWeight: 700, color: "var(--text-primary)" }}>CV Summary — Spoken Introduction</h3>
+        <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>
+          Preview bagaimana AI akan memperkenalkan kamu dalam 3 konteks berbeda. Ini yang akan diucapkan AI ketika ada yang minta &ldquo;ceritakan tentang dirimu&rdquo;.
+        </p>
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        {CONTEXTS.map((ctx) => (
+          <div key={ctx.key} style={{ border: "1px solid var(--border)", borderRadius: 14, overflow: "hidden" }}>
+            <div style={{
+              display: "flex", alignItems: "center", justifyContent: "space-between",
+              padding: "14px 18px", background: ctx.bg, borderBottom: summaries[ctx.key] ? "1px solid var(--border)" : "none",
+            }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <span style={{ fontSize: 20 }}>{ctx.emoji}</span>
+                <div>
+                  <p style={{ fontSize: 13, fontWeight: 700, color: ctx.color }}>{ctx.label}</p>
+                  <p style={{ fontSize: 11, color: "var(--text-muted)" }}>{ctx.desc}</p>
+                </div>
+              </div>
+              <motion.button
+                onClick={() => generate(ctx.key)}
+                disabled={loading[ctx.key]}
+                whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
+                style={{
+                  display: "flex", alignItems: "center", gap: 6,
+                  padding: "6px 14px", borderRadius: 8, border: "none",
+                  background: ctx.color, color: "white",
+                  cursor: loading[ctx.key] ? "default" : "pointer",
+                  fontSize: 12, fontWeight: 600, opacity: loading[ctx.key] ? 0.7 : 1,
+                }}
+              >
+                {loading[ctx.key] ? (
+                  <><Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} /> Generating...</>
+                ) : (
+                  <><Wand2 size={12} /> {summaries[ctx.key] ? "Regenerate" : "Generate"}</>
+                )}
+              </motion.button>
+            </div>
+
+            {summaries[ctx.key] && (
+              <div style={{ padding: "16px 18px", background: "white" }}>
+                <p style={{ fontSize: 13, color: "var(--text-primary)", lineHeight: 1.8, fontStyle: "italic" }}>
+                  &ldquo;{summaries[ctx.key]}&rdquo;
+                </p>
+              </div>
+            )}
+
+            {!summaries[ctx.key] && !loading[ctx.key] && (
+              <div style={{ padding: "20px 18px", textAlign: "center" }}>
+                <p style={{ fontSize: 12, color: "var(--text-muted)" }}>Klik Generate untuk melihat preview</p>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SensitiveFieldForm({ onAdd }: { onAdd: (sf: SensitiveField) => void }) {
+  const [field, setField] = useState("");
+  const [description, setDescription] = useState("");
+
+  const add = () => {
+    if (!field.trim()) return;
+    onAdd({ field: field.trim(), description: description.trim() });
+    setField("");
+    setDescription("");
+  };
+
+  return (
+    <div style={{ background: "#f8fafc", borderRadius: 12, padding: 16, border: "1px solid var(--border)" }}>
+      <p style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)", marginBottom: 10, textTransform: "uppercase", letterSpacing: "0.05em" }}>Tambah Sensitive Field</p>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <input
+          value={field}
+          onChange={(e) => setField(e.target.value)}
+          placeholder="Nama field (e.g. Status kuliah, Umur, Rate minimum)"
+          style={{
+            border: "1px solid var(--border)", borderRadius: 8, padding: "8px 12px",
+            fontSize: 13, outline: "none", background: "white", color: "var(--text-primary)",
+          }}
+          onFocus={(e) => (e.target.style.borderColor = "var(--indigo)")}
+          onBlur={(e) => (e.target.style.borderColor = "var(--border)")}
+        />
+        <input
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+          placeholder="Detail yang harus dijaga (e.g. Masih semester 9, terlambat 1 tahun)"
+          style={{
+            border: "1px solid var(--border)", borderRadius: 8, padding: "8px 12px",
+            fontSize: 13, outline: "none", background: "white", color: "var(--text-primary)",
+          }}
+          onFocus={(e) => (e.target.style.borderColor = "var(--indigo)")}
+          onBlur={(e) => (e.target.style.borderColor = "var(--border)")}
+        />
+        <motion.button
+          onClick={add}
+          disabled={!field.trim()}
+          whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+          style={{
+            display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+            padding: "8px 16px", borderRadius: 8, border: "none",
+            background: field.trim() ? "var(--indigo)" : "#e2e8f0",
+            color: field.trim() ? "white" : "#94a3b8",
+            cursor: field.trim() ? "pointer" : "default",
+            fontSize: 13, fontWeight: 600,
+          }}
+        >
+          <Plus size={14} /> Tambah
+        </motion.button>
+      </div>
+    </div>
+  );
+}
+
 export default function BrainPage() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<BrainTab>("identity");
@@ -116,6 +394,7 @@ export default function BrainPage() {
 
   // Initialize localBrain from server data
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (brain && !localBrain) setLocalBrain(brain);
   }, [brain]);
 
@@ -137,6 +416,10 @@ export default function BrainPage() {
       persona_rules: current.persona_rules,
       donts: current.donts,
       communication_style: current.communication_style,
+      personal_context: current.personal_context,
+      work_style: current.work_style,
+      availability: current.availability,
+      sensitive_fields: current.sensitive_fields,
     });
   };
 
@@ -282,7 +565,7 @@ export default function BrainPage() {
                     <div style={{ marginBottom: 16 }}>
                       <h3 style={{ fontSize: 15, fontWeight: 700, color: "var(--text-primary)" }}>Identity & CV</h3>
                       <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>
-                        Tulis tentang dirimu — nama, skill, pengalaman, project yang pernah dikerjakan. AI membaca ini sebagai "siapa kamu" saat mewakili kamu ke client.
+                        Tulis tentang dirimu — nama, skill, pengalaman, project yang pernah dikerjakan. AI membaca ini sebagai &ldquo;siapa kamu&rdquo; saat mewakili kamu ke client.
                       </p>
                     </div>
                     <div style={{
@@ -341,15 +624,15 @@ export default function BrainPage() {
                 {activeTab === "donts" && current && (
                   <div>
                     <div style={{ marginBottom: 20 }}>
-                      <h3 style={{ fontSize: 15, fontWeight: 700, color: "var(--text-primary)" }}>Don'ts — Larangan Absolut</h3>
+                      <h3 style={{ fontSize: 15, fontWeight: 700, color: "var(--text-primary)" }}>Don&apos;ts — Larangan Absolut</h3>
                       <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>
-                        Hal-hal yang TIDAK BOLEH disebutkan atau dilakukan AI dalam kondisi apapun. AI tidak akan pernah melanggar daftar ini.
+                        Hal-hal yang tidak boleh dilakukan AI. <strong>Never Answer</strong> = AI tidak pernah jawab. <strong>Ask First</strong> = AI tanya kamu dulu sebelum menjawab.
                       </p>
                     </div>
                     <div style={{ background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: 10, padding: "10px 14px", marginBottom: 16, display: "flex", gap: 8 }}>
                       <XOctagon size={14} color="#f97316" style={{ flexShrink: 0, marginTop: 2 }} />
                       <p style={{ fontSize: 12, color: "#c2410c", lineHeight: 1.5 }}>
-                        Larangan ini bersifat absolut. AI tidak akan pernah melanggar ini terlepas dari pertanyaan apapun dari client.
+                        Klik badge <strong>Never/Ask First</strong> di setiap rule untuk mengganti tipenya. AI akan menyesuaikan behavior-nya berdasarkan tipe yang dipilih.
                       </p>
                     </div>
                     {current.donts?.length === 0 && (
@@ -358,10 +641,9 @@ export default function BrainPage() {
                         <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Belum ada larangan. Tambahkan hal-hal yang tidak boleh dikatakan AI.</p>
                       </div>
                     )}
-                    <ListEditor
+                    <DontsEditor
                       items={current.donts || []}
                       onChange={(donts) => setLocalBrain({ ...current, donts })}
-                      placeholder="Contoh: Jangan pernah menyebut masih kuliah atau baru pertama kali..."
                     />
                   </div>
                 )}
@@ -389,6 +671,121 @@ export default function BrainPage() {
                       onBlur={(e) => { e.target.style.borderColor = "var(--border)"; e.target.style.background = "#f8fafc"; }}
                     />
                   </div>
+                )}
+
+                {activeTab === "personal" && current && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                    <div>
+                      <h3 style={{ fontSize: 15, fontWeight: 700, color: "var(--text-primary)" }}>Personal Context</h3>
+                      <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>
+                        Info pribadi yang tidak ada di CV tapi relevan untuk jawaban yang lebih natural — asal daerah, latar belakang, dll.
+                      </p>
+                    </div>
+                    <textarea
+                      value={current.personal_context || ""}
+                      onChange={(e) => setLocalBrain({ ...current, personal_context: e.target.value })}
+                      placeholder="Contoh:&#10;Asal daerah: Minang/Padang, tinggal di Jakarta Selatan&#10;SMA: Madrasah Aliyah Pembangunan, jurusan IPA&#10;Status kuliah: Teknik Informatika Undip semester 9&#10;Bahasa: Indonesia native, English fluent&#10;Hobi: Gaming, explore teknologi baru"
+                      style={{
+                        width: "100%", minHeight: 180, resize: "vertical",
+                        border: "1px solid var(--border)", borderRadius: 12,
+                        padding: 16, fontSize: 13, color: "var(--text-primary)",
+                        background: "#f8fafc", outline: "none", fontFamily: "inherit",
+                        lineHeight: 1.7,
+                      }}
+                      onFocus={(e) => { e.target.style.borderColor = "var(--indigo)"; e.target.style.background = "white"; }}
+                      onBlur={(e) => { e.target.style.borderColor = "var(--border)"; e.target.style.background = "#f8fafc"; }}
+                    />
+
+                    <div>
+                      <p style={{ fontSize: 13, fontWeight: 700, color: "var(--text-primary)", marginBottom: 8 }}>Work Style</p>
+                      <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 10 }}>
+                        Cara kerja, preferensi komunikasi, timezone, dll.
+                      </p>
+                      <textarea
+                        value={current.work_style || ""}
+                        onChange={(e) => setLocalBrain({ ...current, work_style: e.target.value })}
+                        placeholder="Contoh:&#10;- Lebih prefer async communication (chat/email) daripada meeting mendadak&#10;- Timezone: WIB (UTC+7)&#10;- Jam kerja aktif: 09.00 - 22.00 WIB&#10;- Prefer feedback langsung dan spesifik&#10;- Biasanya reply dalam 2-4 jam di hari kerja"
+                        style={{
+                          width: "100%", minHeight: 150, resize: "vertical",
+                          border: "1px solid var(--border)", borderRadius: 12,
+                          padding: 16, fontSize: 13, color: "var(--text-primary)",
+                          background: "#f8fafc", outline: "none", fontFamily: "inherit",
+                          lineHeight: 1.7,
+                        }}
+                        onFocus={(e) => { e.target.style.borderColor = "var(--indigo)"; e.target.style.background = "white"; }}
+                        onBlur={(e) => { e.target.style.borderColor = "var(--border)"; e.target.style.background = "#f8fafc"; }}
+                      />
+                    </div>
+
+                    <div>
+                      <p style={{ fontSize: 13, fontWeight: 700, color: "var(--text-primary)", marginBottom: 8 }}>Availability</p>
+                      <textarea
+                        value={current.availability || ""}
+                        onChange={(e) => setLocalBrain({ ...current, availability: e.target.value })}
+                        placeholder="Contoh:&#10;Saat ini sedang handle 2 project aktif&#10;Bisa mulai project baru dalam 1-2 minggu&#10;Kapasitas: max 2-3 project bersamaan&#10;Notice period: minimal 2 minggu sebelum deadline"
+                        style={{
+                          width: "100%", minHeight: 120, resize: "vertical",
+                          border: "1px solid var(--border)", borderRadius: 12,
+                          padding: 16, fontSize: 13, color: "var(--text-primary)",
+                          background: "#f8fafc", outline: "none", fontFamily: "inherit",
+                          lineHeight: 1.7,
+                        }}
+                        onFocus={(e) => { e.target.style.borderColor = "var(--indigo)"; e.target.style.background = "white"; }}
+                        onBlur={(e) => { e.target.style.borderColor = "var(--border)"; e.target.style.background = "#f8fafc"; }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === "sensitive" && current && (
+                  <div>
+                    <div style={{ marginBottom: 16 }}>
+                      <h3 style={{ fontSize: 15, fontWeight: 700, color: "var(--text-primary)" }}>Sensitive Fields</h3>
+                      <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>
+                        Data pribadi yang butuh konfirmasi sebelum AI sebut ke client atau interviewer. Jika ditanya, AI akan tanya kamu dulu boleh diungkap atau tidak.
+                      </p>
+                    </div>
+                    <div style={{ background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: 10, padding: "10px 14px", marginBottom: 16, display: "flex", gap: 8 }}>
+                      <Shield size={14} color="#f97316" style={{ flexShrink: 0, marginTop: 2 }} />
+                      <p style={{ fontSize: 12, color: "#c2410c", lineHeight: 1.5 }}>
+                        Ketika client/interviewer tanya tentang field ini, AI akan pause dan konfirmasi ke kamu dulu via co-pilot chat sebelum menjawab.
+                      </p>
+                    </div>
+
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>
+                      {(current.sensitive_fields || []).map((sf, i) => (
+                        <motion.div
+                          key={i}
+                          initial={{ opacity: 0, x: -8 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          style={{
+                            display: "flex", alignItems: "flex-start", gap: 10,
+                            background: "#fff7ed", borderRadius: 10, padding: "12px 14px",
+                            border: "1px solid #fed7aa",
+                          }}
+                        >
+                          <div style={{ flex: 1 }}>
+                            <p style={{ fontSize: 13, fontWeight: 700, color: "#92400e" }}>{sf.field}</p>
+                            <p style={{ fontSize: 12, color: "#b45309", marginTop: 3, lineHeight: 1.4 }}>{sf.description}</p>
+                          </div>
+                          <motion.button
+                            onClick={() => setLocalBrain({ ...current, sensitive_fields: current.sensitive_fields.filter((_, j) => j !== i) })}
+                            whileHover={{ scale: 1.1 }}
+                            style={{ border: "none", background: "transparent", cursor: "pointer", padding: 2, opacity: 0.5, flexShrink: 0 }}
+                            onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+                            onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.5")}
+                          >
+                            <Trash2 size={13} color="#ef4444" />
+                          </motion.button>
+                        </motion.div>
+                      ))}
+                    </div>
+
+                    <SensitiveFieldForm onAdd={(sf) => setLocalBrain({ ...current, sensitive_fields: [...(current.sensitive_fields || []), sf] })} />
+                  </div>
+                )}
+                {activeTab === "summary" && (
+                  <CVSummaryTab />
                 )}
               </motion.div>
             </AnimatePresence>

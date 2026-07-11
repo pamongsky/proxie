@@ -6,6 +6,7 @@ from typing import Optional, AsyncGenerator
 import anthropic
 from dotenv import load_dotenv
 from utils.logger import logger
+from utils.text_clean import clean_ai_output
 
 load_dotenv()
 
@@ -26,6 +27,8 @@ async def call_claude_with_caching(
     system_prompt: str,
     user_message: str,
     max_tokens: int = 1500,
+    feature: str = "unknown",
+    session_id: str = None,
 ) -> str:
     client = get_client()
     try:
@@ -41,12 +44,81 @@ async def call_claude_with_caching(
             ],
             messages=[{"role": "user", "content": user_message}],
         )
-        logger.debug(
-            f"Claude usage — input: {response.usage.input_tokens}, output: {response.usage.output_tokens}"
-        )
-        return response.content[0].text
+        input_t = response.usage.input_tokens
+        output_t = response.usage.output_tokens
+        cached_t = getattr(response.usage, "cache_read_input_tokens", 0) or 0
+        logger.debug(f"Claude usage — input: {input_t}, output: {output_t}, cached: {cached_t}")
+
+        # Log usage async (tidak block response)
+        try:
+            from services.usage_service import log_usage
+            import asyncio
+            asyncio.create_task(log_usage(
+                feature=feature, model=MODEL,
+                input_tokens=input_t, output_tokens=output_t,
+                cached_tokens=cached_t, session_id=session_id,
+            ))
+        except Exception:
+            pass
+
+        return clean_ai_output(response.content[0].text)
     except Exception as e:
         logger.error(f"Claude API error: {e}")
+        try:
+            from services.usage_service import log_usage
+            import asyncio
+            asyncio.create_task(log_usage(feature=feature, model=MODEL, is_failed=True))
+        except Exception:
+            pass
+        raise
+
+
+async def call_claude_vision(
+    system_prompt: str,
+    user_text: str,
+    image_base64: str,
+    image_media_type: str = "image/png",
+    max_tokens: int = 2000,
+    feature: str = "vision",
+    session_id: str = None,
+) -> str:
+    """Claude vision — analyze image + text prompt. Untuk baca coding challenge dari screenshot."""
+    client = get_client()
+    try:
+        response = await client.messages.create(
+            model=MODEL,
+            max_tokens=max_tokens,
+            system=system_prompt,
+            messages=[{
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": image_media_type,
+                            "data": image_base64,
+                        },
+                    },
+                    {"type": "text", "text": user_text},
+                ],
+            }],
+        )
+        input_t = response.usage.input_tokens
+        output_t = response.usage.output_tokens
+        logger.debug(f"Claude vision usage — input: {input_t}, output: {output_t}")
+        try:
+            from services.usage_service import log_usage
+            asyncio.create_task(log_usage(
+                feature=feature, model=MODEL,
+                input_tokens=input_t, output_tokens=output_t,
+                session_id=session_id,
+            ))
+        except Exception:
+            pass
+        return clean_ai_output(response.content[0].text)
+    except Exception as e:
+        logger.error(f"Claude vision error: {e}")
         raise
 
 
@@ -91,6 +163,7 @@ def parse_call_session_response(response_text: str) -> dict:
             "english": "I'm processing that. Could you give me just a moment?",
             "tone_indicator": "neutral",
             "warning": None,
+            "needs_input": None,
         }
 
 
@@ -212,7 +285,9 @@ Include:
 3. Pelajaran untuk project serupa
 4. Analisis karakter client
 5. Akurasi estimasi awal
-6. Rekomendasi untuk masa depan"""
+6. Rekomendasi untuk masa depan
+
+PENTING: Jangan gunakan em dash (—) sama sekali. Gunakan titik dua (:) atau kalimat baru."""
     try:
         return await call_claude_with_caching(system, user, max_tokens=2000)
     except Exception as e:
@@ -231,17 +306,17 @@ Return JSON with these fields:
 {{
   "title": "project name",
   "client_name": "client or company name",
-  "description": "what needs to be built",
+  "description": "full project description — copy the original requirements text as completely as possible, do not summarize or truncate",
   "tech_stack": ["list", "of", "technologies"],
   "rate": null or number,
   "currency": "USD",
   "deadline": null or "date string",
-  "notes": "any other important info"
+  "notes": "any other important info not covered above"
 }}
 
 Return ONLY the JSON, no other text."""
     try:
-        response = await call_claude_with_caching(system, user, max_tokens=800)
+        response = await call_claude_with_caching(system, user, max_tokens=8192)
         result = json.loads(response)
         return result
     except Exception as e:
@@ -249,7 +324,7 @@ Return ONLY the JSON, no other text."""
         return {
             "title": "Unknown Project",
             "client_name": "Unknown Client",
-            "description": raw_input[:200],
+            "description": raw_input,
             "tech_stack": [],
             "rate": None,
             "currency": "USD",

@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from middleware.auth import AuthMiddleware
-from routers import brain, projects, milestones, call, assistant, warnings, proposals, phrases, import_conversation, debrief, knowledge, demo
+from routers import brain, projects, milestones, call, assistant, warnings, proposals, phrases, import_conversation, debrief, knowledge, demo, templates, files, codebase, interview, monitoring, detection, typing, activity, downloads
 from scheduler.jobs import setup_scheduler, shutdown_scheduler
 from utils.logger import logger
 
@@ -35,6 +35,8 @@ _allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
+    # Regex biar HP di LAN (192.168.x.x, 10.x.x.x) juga bisa akses backend
+    allow_origin_regex=r"^http://(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)[\d.]+(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -56,6 +58,15 @@ app.include_router(import_conversation.router)
 app.include_router(debrief.router)
 app.include_router(knowledge.router)
 app.include_router(demo.router)
+app.include_router(templates.router)
+app.include_router(files.router)
+app.include_router(codebase.router)
+app.include_router(interview.router)
+app.include_router(monitoring.router)
+app.include_router(detection.router)
+app.include_router(typing.router)
+app.include_router(activity.router)
+app.include_router(downloads.router)
 
 
 @app.get("/health")

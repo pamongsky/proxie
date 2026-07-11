@@ -1,15 +1,17 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback, Suspense } from "react";
+import ReactMarkdown from "react-markdown";
 import { motion, AnimatePresence } from "framer-motion";
 import { Header } from "@/components/layout/header";
 import { Sidebar } from "@/components/layout/sidebar";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api, WS_URL } from "@/lib/api";
 import {
   Phone, PhoneOff, Mic, MicOff, Loader2, AlertTriangle,
-  X, ChevronDown, Zap, Copy, Check, BookOpen,
-  TrendingUp, Volume2, VolumeX, RefreshCw, Info,
+  X, Zap, Copy, Check, BookOpen,
+  Volume2, RefreshCw,
+  Sparkles, Trophy, Target,
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -19,6 +21,7 @@ interface Project { id: string; title: string; client_name: string; }
 interface Phrase { id: string; label: string; content_en: string; content_id: string; }
 interface Suggestion { indonesian: string; english: string; tone_indicator: string; }
 interface Warning { type: string; message: string; strategy: string; }
+interface NeedsInput { question: string; topic?: string; }
 
 const TONE_CONFIG: Record<string, { label: string; color: string; bg: string; emoji: string }> = {
   positive: { label: "Positive", color: "#22c55e", bg: "#dcfce7", emoji: "😊" },
@@ -44,14 +47,22 @@ function CallPageInner() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<{ text: string; is_final: boolean }[]>([]);
   const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [copilotMessages, setCopilotMessages] = useState<{ role: "user" | "ai"; text: string; isNotif?: boolean }[]>([]);
+  const [copilotInput, setCopilotInput] = useState("");
+  const [copilotLoading, setCopilotLoading] = useState(false);
+  const copilotEndRef = useRef<HTMLDivElement>(null);
   const [activeWarning, setActiveWarning] = useState<Warning | null>(null);
   const [toneIndicator, setToneIndicator] = useState<string>("neutral");
   const [briefing, setBriefing] = useState<string>("");
+  const [briefingCached, setBriefingCached] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [copiedSuggestion, setCopiedSuggestion] = useState(false);
   const [wsError, setWsError] = useState<string | null>(null);
   const [showPhrases, setShowPhrases] = useState(false);
   const [loadingBriefing, setLoadingBriefing] = useState(false);
+  const [isDemoCall, setIsDemoCall] = useState(false);
+  const [callMode, setCallMode] = useState<"technical" | "casual">("technical");
 
   const wsRef = useRef<WebSocket | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -70,6 +81,12 @@ function CallPageInner() {
     queryFn: () => api.get("/phrases").then((r) => r.data),
   });
 
+  const { data: milestones = [] } = useQuery<{ id: string; title: string; status: string }[]>({
+    queryKey: ["milestones", selectedProject],
+    queryFn: () => selectedProject ? api.get(`/milestones/${selectedProject}`).then((r) => r.data) : Promise.resolve([]),
+    enabled: !!selectedProject,
+  });
+
   const selectedProjectData = projects.find((p) => p.id === selectedProject);
 
   // Auto-scroll transcript
@@ -77,13 +94,19 @@ function CallPageInner() {
     transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [transcript]);
 
+  // Auto-scroll copilot
+  useEffect(() => {
+    copilotEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [copilotMessages]);
+
   // Get pre-call briefing
-  const fetchBriefing = useCallback(async () => {
+  const fetchBriefing = useCallback(async (refresh = false) => {
     if (!selectedProject) return;
     setLoadingBriefing(true);
     try {
-      const res = await api.get(`/call/briefing/${selectedProject}`);
+      const res = await api.get(`/call/briefing/${selectedProject}`, { params: { refresh } });
       setBriefing(res.data.briefing);
+      setBriefingCached(res.data.cached === true);
     } catch {
       setBriefing("Gagal memuat briefing. Pastikan backend berjalan.");
     } finally {
@@ -91,12 +114,25 @@ function CallPageInner() {
     }
   }, [selectedProject]);
 
-  useEffect(() => {
-    if (selectedProject && callState === "idle") {
-      setCallState("briefing");
-      fetchBriefing();
+  const sendCopilotMessage = async () => {
+    if (!copilotInput.trim() || copilotLoading) return;
+    const msg = copilotInput.trim();
+    setCopilotInput("");
+    setCopilotMessages((prev) => [...prev, { role: "user", text: msg }]);
+    setCopilotLoading(true);
+    try {
+      const res = await api.post("/call/copilot", {
+        message: msg,
+        session_id: sessionId,
+        project_id: selectedProject,
+      });
+      setCopilotMessages((prev) => [...prev, { role: "ai", text: res.data.reply }]);
+    } catch {
+      setCopilotMessages((prev) => [...prev, { role: "ai", text: "Gagal menghubungi AI. Coba lagi." }]);
+    } finally {
+      setCopilotLoading(false);
     }
-  }, [selectedProject]);
+  };
 
   const connectWebSocket = useCallback((sid: string) => {
     const token = process.env.NEXT_PUBLIC_AUTH_TOKEN || "proxie-secret-token-ganti-ini";
@@ -123,8 +159,19 @@ function CallPageInner() {
           });
         } else if (data.type === "suggestion") {
           setSuggestion({ indonesian: data.indonesian, english: data.english, tone_indicator: data.tone_indicator });
+          setIsProcessing(false);
           setToneIndicator(data.tone_indicator || "neutral");
           if (data.warning) setActiveWarning(data.warning);
+          // Inject needs_input ke co-pilot sebagai notif AI
+          if (data.needs_input) {
+            const notif = data.needs_input;
+            const notifText = `⚡ ${notif.question}`;
+            setCopilotMessages((prev) => [...prev, { role: "ai", text: notifText, isNotif: true }]);
+          }
+        } else if (data.type === "processing") {
+          // AI sedang proses — tampilkan loading state di suggestion panel
+          setSuggestion(null);
+          setIsProcessing(true);
         } else if (data.type === "error") {
           setWsError(data.message);
         }
@@ -137,6 +184,7 @@ function CallPageInner() {
         reconnectAttempts.current++;
         setWsError("Koneksi terputus, mencoba reconnect...");
         reconnectTimeout.current = setTimeout(() => {
+          // eslint-disable-next-line react-hooks/immutability
           if (sid) connectWebSocket(sid);
         }, delay);
       }
@@ -145,10 +193,19 @@ function CallPageInner() {
     ws.onerror = () => setWsError("WebSocket error. Cek koneksi backend.");
   }, [callState]);
 
+  useEffect(() => {
+    if (selectedProject && callState === "idle") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setCallState("briefing");
+      fetchBriefing();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedProject]);
+
   const startCall = async () => {
     if (!selectedProject) return;
     try {
-      const res = await api.post(`/call/start/${selectedProject}`);
+      const res = await api.post(`/call/start/${selectedProject}`, { is_demo_call: isDemoCall, call_mode: callMode });
       const sid = res.data.id;
       setSessionId(sid);
       setCallState("active");
@@ -280,6 +337,15 @@ function CallPageInner() {
                   </span>
                 </motion.div>
               )}
+              {callState === "active" && (
+                <div style={{
+                  fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 99,
+                  background: callMode === "casual" ? "#dcfce7" : "#eef2ff",
+                  color: callMode === "casual" ? "#16a34a" : "var(--indigo)",
+                }}>
+                  {callMode === "casual" ? "💬 Casual Mode" : "⚡ Technical Mode"}
+                </div>
+              )}
             </div>
 
             {/* Call controls */}
@@ -322,24 +388,72 @@ function CallPageInner() {
               )}
 
               {(callState === "idle" || callState === "briefing") && (
-                <motion.button
-                  onClick={startCall}
-                  disabled={!selectedProject || loadingBriefing}
-                  whileHover={{ scale: selectedProject ? 1.03 : 1 }}
-                  whileTap={{ scale: selectedProject ? 0.97 : 1 }}
-                  style={{
-                    display: "flex", alignItems: "center", gap: 8,
-                    padding: "9px 22px", borderRadius: 10, border: "none",
-                    background: selectedProject ? "linear-gradient(135deg, #6366f1, #4f46e5)" : "#e2e8f0",
-                    color: selectedProject ? "white" : "#94a3b8",
-                    cursor: selectedProject ? "pointer" : "default",
-                    fontSize: 13, fontWeight: 700,
-                    boxShadow: selectedProject ? "0 4px 14px rgba(99,102,241,0.35)" : "none",
-                    transition: "all 0.2s",
-                  }}
-                >
-                  <Phone size={14} /> Start Call Session
-                </motion.button>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  {/* Demo Call Toggle */}
+                  {selectedProject && (
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                      <div
+                        onClick={() => setIsDemoCall(!isDemoCall)}
+                        style={{
+                          width: 36, height: 20, borderRadius: 99,
+                          background: isDemoCall ? "var(--indigo)" : "#e2e8f0",
+                          position: "relative", cursor: "pointer", transition: "background 0.2s", flexShrink: 0,
+                        }}
+                      >
+                        <div style={{
+                          position: "absolute", top: 2, left: isDemoCall ? 18 : 2,
+                          width: 16, height: 16, borderRadius: "50%", background: "white",
+                          transition: "left 0.2s", boxShadow: "0 1px 3px rgba(0,0,0,0.2)",
+                        }} />
+                      </div>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: isDemoCall ? "var(--indigo)" : "var(--text-muted)" }}>
+                        <Sparkles size={11} style={{ display: "inline", marginRight: 4, verticalAlign: "middle" }} />
+                        Demo Call
+                      </span>
+                    </label>
+                  )}
+
+                  {/* Casual Mode Toggle */}
+                  {selectedProject && (
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                      <div
+                        onClick={() => setCallMode(callMode === "casual" ? "technical" : "casual")}
+                        style={{
+                          width: 36, height: 20, borderRadius: 99,
+                          background: callMode === "casual" ? "#22c55e" : "#e2e8f0",
+                          position: "relative", cursor: "pointer", transition: "background 0.2s", flexShrink: 0,
+                        }}
+                      >
+                        <div style={{
+                          position: "absolute", top: 2, left: callMode === "casual" ? 18 : 2,
+                          width: 16, height: 16, borderRadius: "50%", background: "white",
+                          transition: "left 0.2s", boxShadow: "0 1px 3px rgba(0,0,0,0.2)",
+                        }} />
+                      </div>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: callMode === "casual" ? "#16a34a" : "var(--text-muted)" }}>
+                        💬 Casual
+                      </span>
+                    </label>
+                  )}
+                  <motion.button
+                    onClick={startCall}
+                    disabled={!selectedProject || loadingBriefing}
+                    whileHover={{ scale: selectedProject ? 1.03 : 1 }}
+                    whileTap={{ scale: selectedProject ? 0.97 : 1 }}
+                    style={{
+                      display: "flex", alignItems: "center", gap: 8,
+                      padding: "9px 22px", borderRadius: 10, border: "none",
+                      background: selectedProject ? "linear-gradient(135deg, #6366f1, #4f46e5)" : "#e2e8f0",
+                      color: selectedProject ? "white" : "#94a3b8",
+                      cursor: selectedProject ? "pointer" : "default",
+                      fontSize: 13, fontWeight: 700,
+                      boxShadow: selectedProject ? "0 4px 14px rgba(99,102,241,0.35)" : "none",
+                      transition: "all 0.2s",
+                    }}
+                  >
+                    <Phone size={14} /> {isDemoCall ? "Start Demo Call" : "Start Call Session"}
+                  </motion.button>
+                </div>
               )}
 
               {callState === "ended" && (
@@ -413,32 +527,87 @@ function CallPageInner() {
 
           {/* Main content area */}
           {callState === "briefing" && (
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="card"
-              style={{ padding: 24 }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
-                <div style={{ width: 32, height: 32, borderRadius: 8, background: "var(--indigo-light)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <Zap size={15} color="var(--indigo)" />
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {/* Confidence Booster */}
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                style={{
+                  background: "linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)",
+                  borderRadius: 16, padding: "20px 24px",
+                  display: "flex", alignItems: "center", gap: 20,
+                }}
+              >
+                <div style={{ width: 48, height: 48, borderRadius: 14, background: "rgba(255,255,255,0.2)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                  <Trophy size={22} color="white" />
                 </div>
-                <div>
-                  <p style={{ fontSize: 14, fontWeight: 700, color: "var(--text-primary)" }}>Pre-Call Briefing</p>
-                  <p style={{ fontSize: 11, color: "var(--text-muted)" }}>Untuk {selectedProjectData?.title}</p>
+                <div style={{ flex: 1 }}>
+                  <p style={{ fontSize: 13, fontWeight: 800, color: "white", marginBottom: 6 }}>
+                    Confidence Booster — {selectedProjectData?.title}
+                  </p>
+                  <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 12, color: "rgba(255,255,255,0.85)", display: "flex", alignItems: "center", gap: 5 }}>
+                      <Target size={11} />
+                      {milestones.filter((m) => m.status === "completed").length}/{milestones.length} milestone selesai
+                    </span>
+                    {isDemoCall && (
+                      <span style={{ fontSize: 12, color: "rgba(255,255,255,0.85)", display: "flex", alignItems: "center", gap: 5 }}>
+                        <Sparkles size={11} />
+                        Demo Plan aktif — AI akan guide demo flow
+                      </span>
+                    )}
+                    <span style={{ fontSize: 12, color: "rgba(255,255,255,0.85)" }}>
+                      Kamu expert di bidang ini — jawab dengan confident ✓
+                    </span>
+                  </div>
                 </div>
-              </div>
-              {loadingBriefing ? (
-                <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "24px 0", color: "var(--text-muted)" }}>
-                  <Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} />
-                  <span style={{ fontSize: 13 }}>AI sedang menyiapkan briefing...</span>
+              </motion.div>
+
+              {/* Pre-Call Briefing */}
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.1 }}
+                className="card"
+                style={{ padding: 24 }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <div style={{ width: 32, height: 32, borderRadius: 8, background: "var(--indigo-light)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <Zap size={15} color="var(--indigo)" />
+                    </div>
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <p style={{ fontSize: 14, fontWeight: 700, color: "var(--text-primary)" }}>Pre-Call Briefing</p>
+                        {briefingCached && !loadingBriefing && (
+                          <span style={{ fontSize: 10, fontWeight: 700, background: "#f1f5f9", color: "var(--text-muted)", padding: "2px 8px", borderRadius: 99 }}>tersimpan</span>
+                        )}
+                      </div>
+                      <p style={{ fontSize: 11, color: "var(--text-muted)" }}>Untuk {selectedProjectData?.title}</p>
+                    </div>
+                  </div>
+                  {!loadingBriefing && briefing && (
+                    <motion.button
+                      onClick={() => fetchBriefing(true)}
+                      whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
+                      style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", borderRadius: 8, border: "1px solid var(--border)", background: "white", cursor: "pointer", fontSize: 11, fontWeight: 600, color: "var(--text-secondary)" }}
+                    >
+                      <RefreshCw size={11} /> Perbarui
+                    </motion.button>
+                  )}
                 </div>
-              ) : (
-                <div style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.8, whiteSpace: "pre-line" }}>
-                  {briefing || "Klik Start Call Session untuk mulai."}
-                </div>
-              )}
-            </motion.div>
+                {loadingBriefing ? (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "24px 0", color: "var(--text-muted)" }}>
+                    <Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} />
+                    <span style={{ fontSize: 13 }}>{briefingCached ? "Memperbarui briefing dengan data terbaru..." : "AI sedang menyiapkan briefing..."}</span>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.8 }} className="markdown-briefing">
+                    <ReactMarkdown>{briefing || "Klik Start Call Session untuk mulai."}</ReactMarkdown>
+                  </div>
+                )}
+              </motion.div>
+            </div>
           )}
 
           {callState === "active" && (
@@ -490,7 +659,7 @@ function CallPageInner() {
                 </div>
               </motion.div>
 
-              {/* Right: Suggestion */}
+              {/* Right: Suggestion + Co-pilot */}
               <motion.div
                 initial={{ opacity: 0, x: 16 }}
                 animate={{ opacity: 1, x: 0 }}
@@ -571,10 +740,16 @@ function CallPageInner() {
                   </div>
 
                   <div style={{ flex: 1, overflowY: "auto", padding: 18 }}>
-                    {!suggestion ? (
+                    {!suggestion && !isProcessing ? (
                       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", textAlign: "center", opacity: 0.5 }}>
                         <Zap size={28} color="var(--text-muted)" style={{ marginBottom: 10 }} />
                         <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Suggestion akan muncul setelah client bicara</p>
+                      </div>
+                    ) : isProcessing ? (
+                      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", textAlign: "center" }}>
+                        <Loader2 size={24} color="var(--indigo)" style={{ animation: "spin 1s linear infinite", marginBottom: 12 }} />
+                        <p style={{ fontSize: 13, color: "var(--indigo)", fontWeight: 600 }}>AI sedang menyiapkan jawaban...</p>
+                        <p style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>Mendeteksi jeda bicara client</p>
                       </div>
                     ) : (
                       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -589,7 +764,7 @@ function CallPageInner() {
                             border: "1px solid #c7d2fe", borderRadius: 12, padding: "14px 16px",
                           }}>
                             <p style={{ fontSize: 15, fontWeight: 600, color: "#1e1b4b", lineHeight: 1.7 }}>
-                              {suggestion.indonesian}
+                              {suggestion?.indonesian}
                             </p>
                           </div>
                         </div>
@@ -604,12 +779,94 @@ function CallPageInner() {
                             background: "#f8fafc", border: "1px solid var(--border)", borderRadius: 12, padding: "12px 16px",
                           }}>
                             <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7 }}>
-                              {suggestion.english}
+                              {suggestion?.english}
                             </p>
                           </div>
                         </div>
                       </div>
                     )}
+                  </div>
+                </div>
+
+                {/* Co-pilot Chat */}
+                <div className="card" style={{ display: "flex", flexDirection: "column", overflow: "hidden", maxHeight: 280 }}>
+                  <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                    <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#22c55e" }} />
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-primary)" }}>Co-pilot Chat</span>
+                    <span style={{ fontSize: 10, color: "var(--text-muted)", marginLeft: "auto" }}>Tanya AI atau kasih instruksi</span>
+                  </div>
+
+                  {/* Messages */}
+                  <div style={{ flex: 1, overflowY: "auto", padding: "10px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
+                    {copilotMessages.length === 0 ? (
+                      <p style={{ fontSize: 12, color: "var(--text-muted)", textAlign: "center", padding: "12px 0", opacity: 0.7 }}>
+                        Ketik instruksi atau pertanyaan ke AI...
+                      </p>
+                    ) : (
+                      copilotMessages.map((msg, i) => (
+                        <div
+                          key={i}
+                          style={{
+                            display: "flex",
+                            justifyContent: msg.role === "user" ? "flex-end" : "flex-start",
+                          }}
+                        >
+                          <div
+                            style={{
+                              maxWidth: "85%",
+                              padding: msg.isNotif ? "8px 12px" : "8px 12px",
+                              borderRadius: msg.role === "user" ? "12px 12px 4px 12px" : "12px 12px 12px 4px",
+                              background: msg.isNotif
+                                ? "#fef3c7"
+                                : msg.role === "user" ? "var(--indigo)" : "#f1f5f9",
+                              color: msg.isNotif ? "#92400e" : msg.role === "user" ? "white" : "var(--text-primary)",
+                              fontSize: 12,
+                              lineHeight: 1.5,
+                              border: msg.isNotif ? "1px solid #fde68a" : "none",
+                            }}
+                          >
+                            {msg.text}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                    {copilotLoading && (
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <Loader2 size={12} color="var(--indigo)" style={{ animation: "spin 1s linear infinite" }} />
+                        <span style={{ fontSize: 11, color: "var(--text-muted)" }}>AI sedang berpikir...</span>
+                      </div>
+                    )}
+                    <div ref={copilotEndRef} />
+                  </div>
+
+                  {/* Input */}
+                  <div style={{ padding: "8px 12px", borderTop: "1px solid var(--border)", display: "flex", gap: 8, flexShrink: 0 }}>
+                    <input
+                      value={copilotInput}
+                      onChange={(e) => setCopilotInput(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && sendCopilotMessage()}
+                      placeholder='Contoh: "bilang bisa selesai 3 hari"'
+                      style={{
+                        flex: 1, border: "1px solid var(--border)", borderRadius: 8,
+                        padding: "6px 10px", fontSize: 12, outline: "none",
+                        background: "#f8fafc", color: "var(--text-primary)",
+                      }}
+                      onFocus={(e) => (e.target.style.borderColor = "var(--indigo)")}
+                      onBlur={(e) => (e.target.style.borderColor = "var(--border)")}
+                    />
+                    <motion.button
+                      onClick={sendCopilotMessage}
+                      disabled={!copilotInput.trim() || copilotLoading}
+                      whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
+                      style={{
+                        width: 32, height: 32, borderRadius: 8, border: "none",
+                        background: copilotInput.trim() ? "var(--indigo)" : "#e2e8f0",
+                        cursor: copilotInput.trim() ? "pointer" : "default",
+                        display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
+                      }}
+                    >
+                      <Zap size={13} color={copilotInput.trim() ? "white" : "#94a3b8"} />
+                    </motion.button>
                   </div>
                 </div>
               </motion.div>

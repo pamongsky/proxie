@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException
 from db.supabase import supabase
-from services.claude_service import generate_debrief
+from services.groq_service import generate_debrief_groq
 from utils.logger import logger
 
 router = APIRouter(prefix="/debrief", tags=["debrief"])
@@ -22,7 +22,7 @@ async def generate_project_debrief(project_id: str):
             .execute()
         summaries = [s["summary"] for s in sessions_result.data if s.get("summary")]
 
-        content = await generate_debrief(project, summaries)
+        content = await generate_debrief_groq(project, summaries)
 
         # Upsert debrief
         existing = supabase.table("post_project_debriefs")\

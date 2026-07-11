@@ -1,60 +1,65 @@
-# Environment variables — JANGAN PERNAH COMMIT
+# ─── SECRETS ───────────────────────────────────────────────────────────────────
 .env
-.env.local
-.env.production
-.env.*.local
+.env.*
+*.env
+*.secret
+*.key
+*.pem
 
-# Python
+# ─── REDIS ─────────────────────────────────────────────────────────────────────
+*.rdb
+
+# ─── TEST FILES ────────────────────────────────────────────────────────────────
+test_*.py
+test_*.ps1
+test_*.txt
+*_test.py
+*.test.ts
+frontend/src/__tests__/
+frontend/src/app/test-*/
+
+# ─── DOCS INTERNAL ─────────────────────────────────────────────────────────────
+*.md
+!frontend/README.md
+!electron/README.md
+
+# ─── PYTHON ────────────────────────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
-*.pyo
-*.pyd
-.Python
 *.egg-info/
 dist/
 build/
-*.egg
-.eggs/
-
-# Virtual environment
 venv/
 .venv/
-env/
-.env/
+backend/venv/
 
-# Node / Next.js
+# ─── NODE / NEXT.JS ────────────────────────────────────────────────────────────
 node_modules/
 .next/
 out/
 npm-debug.log*
-yarn-debug.log*
 yarn-error.log*
 
-# OS
+# ─── ELECTRON BUILD ────────────────────────────────────────────────────────────
+electron/dist/
+electron/node_modules/
+
+# ─── OS / IDE ──────────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
-desktop.ini
-
-# IDE
 .vscode/
 .idea/
-*.swp
-*.swo
-
-# Logs
 *.log
 logs/
 
-# Railway / Vercel
+# ─── DEPLOY ────────────────────────────────────────────────────────────────────
 .railway/
 .vercel/
 
-# AI / Vibe coding — jangan expose ke publik
-CLAUDE.md
-agents.md
+# ─── AI TOOLS ──────────────────────────────────────────────────────────────────
 .claude/
-*.cursorrules
 .cursor/
 .windsurf/
 .aider*
 .continue/
+*.cursorrules
