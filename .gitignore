@@ -63,3 +63,15 @@ logs/
 .aider*
 .continue/
 *.cursorrules
+
+# ─── SCRIPT UTILITY / ONE-OFF ──────────────────────────────────────────────────
+check_*.py
+fill_brain*.py
+diagnose_*.py
+verify_*.py
+update_*.py
+create_e2e_*.py
+create_e2e_*.ps1
+run_migration_*.py
+test-phase*.py
+electron/test-*.js

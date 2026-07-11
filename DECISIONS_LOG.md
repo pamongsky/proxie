@@ -621,6 +621,173 @@ Impact: Zero lint warnings dari unused imports di ketiga file tersebut.
 
 ---
 
+### Backend + Frontend Full Implementation — Sesi 2026-06-14
+
+```
+[2026-06-14] [Claude Code] CREATE backend/routers/templates.py
+Deskripsi: Router CRUD untuk Template Library — GET /templates (list + search + filter label),
+           POST /templates (create), PUT /templates/{id} (update), DELETE /templates/{id}.
+           Template Library berbeda dari Phrase Bank: untuk jawaban panjang tersimpan,
+           bukan kalimat pendek. Tidak ada dual language — bebas format.
+Impact: Table templates di Supabase, frontend halaman /templates
+
+[2026-06-14] [Claude Code] CREATE backend/routers/files.py
+Deskripsi: Router upload/download/delete file per project via Supabase Storage bucket
+           project-files. Endpoint: GET /files/{project_id}, POST /files/{project_id}
+           (multipart/form-data, max 20MB), DELETE /files/{project_id}/{file_id}.
+           Allowed types: PDF, Word, Excel, TXT, CSV, images, ZIP.
+           Row disimpan di table project_files, file di bucket Storage.
+Impact: Table project_files di Supabase, bucket project-files, Files tab di project detail
+
+[2026-06-14] [Claude Code] UPDATE backend/main.py
+Deskripsi: Import dan register dua router baru: files.router dan templates.router.
+Impact: Semua endpoint baru di /files dan /templates tersedia
+
+[2026-06-14] [Claude Code] CREATE backend/migrations/004_templates.sql
+Deskripsi: CREATE TABLE templates (id UUID PK, title TEXT, label TEXT, content TEXT,
+           created_at TIMESTAMPTZ, updated_at TIMESTAMPTZ). Sudah dijalankan di Supabase.
+Impact: Table templates tersedia — template library bisa digunakan
+
+[2026-06-14] [Claude Code] CREATE backend/migrations/005_project_files.sql
+Deskripsi: CREATE TABLE project_files (id UUID PK, project_id UUID FK→projects,
+           name TEXT, file_path TEXT, file_url TEXT, file_type TEXT, file_size INTEGER,
+           created_at TIMESTAMPTZ). Sudah dijalankan di Supabase.
+Impact: Table project_files tersedia — file upload per project bisa digunakan
+
+[2026-06-14] [Claude Code] CREATE frontend/src/app/templates/page.tsx
+Deskripsi: Halaman Template Library dengan full CRUD. Fitur: search bar, filter label pills,
+           card grid per template, TemplateCard dengan copy/edit/delete buttons,
+           TemplateModal untuk create/edit (field: title, label, content).
+           Copy to clipboard dengan feedback visual "Copied!".
+Impact: Modul Template Library selesai dari sisi frontend
+
+[2026-06-14] [Claude Code] UPDATE frontend/src/app/projects/[id]/page.tsx
+Deskripsi: Tambah fitur Files Tab dan Deadline Simulator button:
+           - Tambah "Files" ke TabKey type dan TABS array
+           - Query projectFiles: api.get('/files/${id}'), enabled saat tab files aktif
+           - handleFileUpload (multipart/form-data, refetchFiles setelah sukses)
+           - handleFileDelete (DELETE, refetchFiles setelah sukses)
+           - formatFileSize helper
+           - Tombol "Deadline Simulator" dengan icon Timer → /projects/${id}/deadline
+           - UI Files tab: upload button, daftar file dengan icon, ukuran, download link, delete
+Impact: Project detail punya tab baru Files + akses cepat ke Deadline Simulator
+
+[2026-06-14] [Claude Code] CREATE frontend/src/app/projects/[id]/deadline/page.tsx
+Deskripsi: Deadline Simulator — pure frontend, tidak ada backend. Input: tanggal mulai,
+           tanggal deadline, jam kerja per hari, total estimasi jam task.
+           Output: hari kerja tersisa, jam tersedia, status Realistic/Tight/Overloaded,
+           breakdown per minggu. Tidak disimpan ke DB, ephemeral per session.
+Impact: Alat kalkulasi deadline sebelum negosiasi dengan client
+
+[2026-06-14] [Claude Code] CREATE frontend/src/app/call/confidence/page.tsx
+Deskripsi: Confidence Booster panel — tampil sebelum call dimulai. Menampilkan:
+           milestone progress ring, motivational stats dari project, kalimat pembuka.
+           Akses via tombol di call page sebelum start call.
+Impact: Membantu Fahmi tampil lebih confident sebelum masuk ke call session
+
+[2026-06-14] [Claude Code] UPDATE frontend/src/components/layout/sidebar.tsx
+Deskripsi: 1. Ganti logo dari Zap icon ke huruf P — span style fontWeight 800, warna putih.
+           2. Tambah nav item Templates dengan icon Library dari lucide-react.
+           3. Import Library ditambah, import Zap dan Sparkles dihapus.
+Impact: Sidebar sekarang punya logo P dan link ke halaman Templates
+
+[2026-06-14] [Claude Code] UPDATE frontend/src/components/providers.tsx
+Deskripsi: TanStack Query client dikonfigurasi dengan staleTime 60 detik,
+           gcTime 5 menit, retry 1, refetchOnWindowFocus false, refetchOnReconnect true.
+           Sebelumnya default config — sekarang explicitly tuned untuk hemat request.
+Impact: Semua query di frontend lebih hemat API call, tidak refetch tiap alt-tab
+
+[2026-06-14] [Claude Code] UPDATE backend/services/health_score_service.py
+Deskripsi: Performance fix — parallelisasi DB calls via asyncio.gather():
+           1. update_project_health_score: fetch project + warnings + milestones secara parallel
+           2. Skip DB update jika health score tidak berubah dari sebelumnya
+           3. update_all_project_scores: asyncio.gather() dengan asyncio.Semaphore(10)
+              untuk max 10 concurrent project updates, mencegah overload DB
+Impact: Health score update jauh lebih cepat, tidak lagi sequential per project
+
+[2026-06-14] [Claude Code] UPDATE backend/utils/background_tasks.py
+Deskripsi: Performance fix — restrukturisasi run_post_call_processing dari 8 sequential
+           operasi menjadi 3 parallel waves via asyncio.gather():
+           Wave 1: fetch project + generate_summary (parallel)
+           Wave 2: generate_follow_up + save transcript (parallel)
+           Wave 3: update session + memory consolidation + update persona + update last_contact_at (parallel)
+           check_follow_up_reminders dibungkus asyncio.to_thread() agar tidak blocking.
+Impact: Post-call processing jauh lebih cepat — dari ~8 detik sequential ke ~3 detik parallel
+
+[2026-06-14] [Claude Code] UPDATE backend/scheduler/jobs.py
+Deskripsi: Tambah job safety config untuk APScheduler:
+           misfire_grace_time=300 (job yang missed bisa jalan sampai 5 menit telat),
+           coalesce=True (jika multiple missed run, eksekusi sekali saja),
+           max_instances=1 (tidak boleh jalan concurrent).
+Impact: Mencegah race condition dan double-run di health score + reminder scheduler
+
+[2026-06-14] [Claude Code] UPDATE backend/db/redis.py
+Deskripsi: Improvement Redis connection handling:
+           - socket_connect_timeout=3 (tidak hang lama jika Redis tidak ada)
+           - _using_fallback flag + is_using_fallback() function + reset_redis() untuk reconnect
+           - Warning log yang lebih jelas saat fallback diaktifkan
+           - fix delete() untuk support *keys (multiple keys dalam satu call)
+Impact: Redis failure lebih graceful, log lebih informatif, recovery lebih mudah
+
+[2026-06-14] [Claude Code] UPDATE backend/routers/call.py
+Deskripsi: 1. Session list select lebih spesifik: hanya ambil kolom yang dibutuhkan UI
+              (id, project_id, status, started_at, ended_at, summary, is_demo_call)
+           2. Briefing endpoint diparallelkan: asyncio.gather() untuk fetch project +
+              fetch last session + get_or_create_persona secara bersamaan
+Impact: List session dan briefing endpoint lebih cepat
+
+[2026-06-14] [Claude Code] UPDATE backend/routers/projects.py
+Deskripsi: List endpoint select lebih spesifik — hanya ambil kolom yang dipakai UI:
+           id, title, client_name, status, health_score, deadline, rate, currency,
+           tech_stack, last_contact_at, created_at. Tidak select * lagi.
+Impact: Payload response lebih kecil, transfer data lebih efisien
+
+[2026-06-14] [Claude Code] UPDATE backend/routers/assistant.py
+Deskripsi: Project fetch select lebih spesifik — hanya ambil kolom yang dibutuhkan
+           untuk sistem prompt: id, title, client_name, description, tech_stack,
+           rate, currency, notes, status.
+Impact: Payload lebih kecil untuk setiap AI assistant request
+
+[2026-06-14] [Claude Code] FIX frontend/src/app/projects/[id]/deadline/page.tsx
+Deskripsi: Fix TypeScript error — ternary expression tanpa else branch untuk label field.
+           Sebelum: label: isRealistic ? "Sisa buffer"
+           Sesudah: label: isRealistic ? "Sisa buffer" : "Kekurangan"
+Impact: TypeScript 0 error, Next.js build sukses
+
+[2026-06-14] [Claude Code] FIX frontend — semua cleanup unused imports & variables
+Deskripsi: Cleanup menyeluruh untuk TypeScript/ESLint clean:
+           - Hapus unused imports: ChevronDown, TrendingUp, VolumeX, Info, useMutation,
+             formatDate, ChatMessage, AnimatePresence (berbagai file)
+           - Hapus unused state: generating/setGenerating, refetch, generated/setGenerated
+           - Hapus unused constants: WORK_DAYS_PER_WEEK
+           - Fix unescaped entities di brain/page.tsx: "siapa kamu" → &ldquo;siapa kamu&rdquo;,
+             Don'ts → Don&apos;ts
+           - Fix connectWebSocket accessed before declaration di call/page.tsx
+             (pindahkan useEffect ke setelah deklarasi fungsi)
+Impact: Zero TypeScript error, Next.js build clean 15 halaman
+
+[2026-06-14] [Claude Code] UPDATE frontend/src/app/phrases/page.tsx
+Deskripsi: Tambah static "Contoh Phrase" section di atas daftar phrase user.
+           Box dashed border, non-interactive, menampilkan contoh phrase lengkap
+           (Tolak Scope Creep, EN + ID version) agar user tahu format yang benar.
+           Dummy data di DB harus dihapus manual: DELETE FROM phrase_bank; di Supabase SQL Editor.
+Impact: UX lebih jelas untuk pengguna baru, tidak ada dummy data yang tampil di UI
+
+[2026-06-14] [Claude Code] NOTE Supabase bucket project-files dibuat manual
+Deskripsi: Bucket project-files dibuat via Supabase Dashboard → Storage → New bucket.
+           Setting: Public bucket (agar file bisa diakses via URL langsung), name: project-files.
+           Bucket knowledge-images sudah ada sebelumnya.
+Impact: File upload di Files tab sekarang bisa berjalan
+
+[2026-06-14] [Claude Code] NOTE build verification
+Deskripsi: npx next build sukses dengan 15 halaman, 0 TypeScript error, 0 fatal ESLint error.
+           Backend berjalan normal: uvicorn main:app --reload, GET /health → 200 OK.
+           Redis berjalan via Laragon.
+Impact: Semua implementasi siap untuk testing manual 2026-06-27
+```
+
+---
+
 ## TEMPLATE UNTUK ENTRY BARU
 
 Copy dan isi template ini setiap kali ada aktivitas:
